@@ -7,6 +7,7 @@ import Menu from './Menu'
 import { CabecalhoPagina } from './Cabecalho'
 import { buscarFichasAtivas } from './Inicio'
 import { lembretesFichas, diasParaVencer, vencimentoDaFicha, fmtData, plural } from './painelUtil'
+import EnviarAcesso from './EnviarAcesso'
 import './alunas.css'
 
 const iniciais = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
@@ -22,6 +23,8 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
   const [fichas, setFichas] = useState(null)          // fichas ativas (mesma consulta do Início), para mostrar a situação de cada aluna
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('todas')
+  const [emails, setEmails] = useState({})        // e-mail de login de cada aluna (função emails_das_alunas, só admin)
+  const [acesso, setAcesso] = useState(null)      // { aluna, acesso? }: tela "Enviar acesso"
 
   async function carregar() {
     const [p, u] = await Promise.all([
@@ -34,21 +37,27 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
     // Situação da ficha: se não carregar, a lista continua funcionando, só sem essa informação
     const f = await buscarFichasAtivas()
     setFichas(f.error ? null : (f.data || []))
+    // E-mails de login: se a função não existir ou falhar, a tela segue funcionando sem eles
+    const em = await supabase.rpc('emails_das_alunas')
+    setEmails(em.error ? {} : Object.fromEntries((em.data || []).map(x => [x.id, x.email])))
   }
   useEffect(() => { carregar() }, [])
 
   async function criar(e) {
     e.preventDefault()
     setSalvando(true); setMsg(''); setOk('')
-    const { error } = await supabase.functions.invoke('criar-aluna', { body: nova })
+    const { data, error } = await supabase.functions.invoke('criar-aluna', { body: nova })
     setSalvando(false)
     if (error) {
       let m = mensagemErro(error)
       try { const j = await error.context.json(); if (j.erro) m = j.erro } catch (_) {}
       return setMsg(m)
     }
-    setOk(`${nova.nome} cadastrada. Envie a ela o e-mail e a senha.`)
+    // Recém-cadastrada: abre o envio do acesso com a senha que acabou de ser digitada (nada é redefinido)
+    const criada = { id: data && data.id, nome: nova.nome.trim() }
     setNova(null); carregar()
+    if (criada.id) setAcesso({ aluna: criada, acesso: { email: nova.email.trim().toLowerCase(), senha: nova.senha } })
+    else setOk(`${nova.nome} cadastrada. Envie a ela o e-mail e a senha.`)
   }
 
   async function salvar(e) {
@@ -66,7 +75,9 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
     carregar()
   }
 
-  const voltarLista = () => { setNova(null); setEdit(null); setMsg('') }
+  const voltarLista = () => { setNova(null); setEdit(null); setAcesso(null); setMsg('') }
+
+  if (acesso) return <EnviarAcesso aluna={acesso.aluna} acesso={acesso.acesso} trilha={[{ rotulo: 'Alunas', onClick: voltarLista }, { rotulo: acesso.aluna.nome }]} onVoltar={voltarLista} />
 
   if (nova) return (
     <>
@@ -100,12 +111,16 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
         <label className="campo-rotulo">Nome
           <input value={edit.nome} onChange={e => setEdit({ ...edit, nome: e.target.value })} required />
         </label>
+        <div className="campo-rotulo">E-mail (login no app)
+          <div className="campo-ler" aria-label={`E-mail de ${edit.nome}`}>{emails[edit.id] || <span className="muted">Não foi possível carregar o e-mail.</span>}</div>
+        </div>
         <label className="campo-rotulo">Telefone
           <input value={edit.telefone || ''} onChange={e => setEdit({ ...edit, telefone: e.target.value })} />
         </label>
         {msg && <p className="erro">{msg}</p>}
         <div className="row">
           <button className="btn" disabled={salvando} aria-busy={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button type="button" className="btn sec" onClick={() => { setEdit(null); setAcesso({ aluna: edit }) }}>Enviar acesso</button>
           <button type="button" className="btn sec" onClick={voltarLista}>Cancelar</button>
         </div>
       </form>
@@ -191,6 +206,7 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
                 <button className="acao" onClick={() => onAerobico(a)} aria-label={`Aeróbico de ${a.nome}`}><Icone nome="coracao" tam={18} />Aeróbico</button>
                 <Menu rotulo={`Mais ações para ${a.nome}`} itens={[
                   { rotulo: 'Visualizar como aluna', onClick: () => onVisualizar(a), oculto: !onVisualizar },
+                  { rotulo: 'Enviar acesso', onClick: () => setAcesso({ aluna: a }) },
                   { rotulo: 'Editar dados', onClick: () => setEdit(a) },
                   a.ativa
                     ? { rotulo: 'Desativar aluna', onClick: () => setConfirmar(a.id), perigo: true }

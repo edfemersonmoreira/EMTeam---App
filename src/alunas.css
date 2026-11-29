@@ -45,3 +45,15 @@
 
 /* Formulários do admin em coluna de leitura confortável */
 .form-estreito { max-width: 560px; }
+
+/* Enviar acesso */
+.acesso-gerar h3, .acesso-pronto h3 { margin: 0 0 6px; }
+.acesso-alerta { margin: var(--e-3) 0; padding: 10px 14px; border-radius: var(--r-sm); background: rgb(224 169 59 / .12); border: 1px solid rgb(224 169 59 / .5); font-size: var(--t-sm); }
+.acesso-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--e-2); margin-bottom: var(--e-3); }
+.acesso-dados > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--r-sm); background: var(--bg2); min-width: 0; }
+.acesso-dados span { font-size: var(--t-xs); font-weight: 700; color: var(--txt2); text-transform: uppercase; letter-spacing: .05em; }
+.acesso-dados strong { overflow-wrap: anywhere; }
+.acesso-senha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--t-lg); letter-spacing: .04em; }
+.acesso-pronto textarea { font-size: var(--t-sm); line-height: 1.45; }
+.acesso-pronto .btn { display: inline-flex; align-items: center; gap: 8px; }
+.campo-ler { padding: 10px 12px; border: 1px dashed var(--borda2); border-radius: var(--r-ctl); color: var(--txt); background: transparent; overflow-wrap: anywhere; }
