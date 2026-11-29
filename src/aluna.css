@@ -161,3 +161,9 @@ table.hist tr:last-child td { border-bottom: 0; }
 .bloco.calmo.dia-descanso .mais { border-top-color: var(--borda); }
 .descanso-aviso { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--borda2); }
 .descanso-aviso h3 { font-size: var(--t-base) !important; }
+
+/* Dias de descanso: ícone de bateria carregando, em tom suave, no calendário, na legenda e no aviso do dia */
+.dia-sem.sem .bola { color: var(--txt2); }
+.legenda .pt-ico { display: inline-flex; color: var(--txt2); }
+.titulo-descanso { display: flex; align-items: center; gap: 8px; }
+.titulo-descanso svg { color: var(--verde2); }

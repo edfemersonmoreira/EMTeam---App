@@ -171,7 +171,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
           </div>
         )}
         <div className={prox ? 'descanso-aviso' : ''}>
-          <h3>Hoje é dia de descanso</h3>
+          <h3 className="titulo-descanso"><Icone nome="descanso" tam={20} />Hoje é dia de descanso</h3>
           <p className="muted">{prox ? 'Aproveite para recuperar! ' : ''}Quer treinar mesmo assim? Toque em um dia da semana abaixo ou escolha um treino.</p>
         </div>
       </div>
@@ -239,6 +239,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
               <span className="bola">
                 {d.estado === 'feito' && <Icone nome={cat ? cat.icone : 'check'} tam={16} />}
                 {(d.estado === 'plan' || d.estado === 'falta') && <Icone nome={icone} tam={16} />}
+                {d.estado === 'sem' && <Icone nome="descanso" tam={16} />}
                 {d.estado === 'feito' && cat && <span className="selo"><Icone nome="check" tam={9} /></span>}
               </span>
               {ABREV[d.dow]}
@@ -250,7 +251,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
         <span><i className="pt plan" />Programado</span>
         <span><i className="pt feito" />Feito</span>
         <span><i className="pt falta" />Não realizado</span>
-        <span><i className="pt sem" />Descanso</span>
+        <span><span className="pt-ico" aria-hidden="true"><Icone nome="descanso" tam={14} /></span>Descanso</span>
       </div>
 
       <div className="secoes">
