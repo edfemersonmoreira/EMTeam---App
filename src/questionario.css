@@ -1,0 +1,51 @@
+/* Questionário de atualização (aluna) e consulta das respostas (admin). Mesma linguagem das demais telas. */
+.quest { display: flex; flex-direction: column; gap: var(--e-3); }
+.quest .topo-exec { margin-bottom: 0; }
+.quest-intro { margin: 0; padding: var(--e-3) var(--e-4); border-left: 3px solid var(--verde2); color: var(--txt2); font-size: var(--t-md); line-height: 1.5; }
+.quest-aviso { margin: 0; padding: 10px 14px; border-radius: var(--r-sm); background: rgb(var(--acento-rgb) / .10); border: 1px solid rgb(var(--acento-rgb) / .45); font-weight: 700; font-size: var(--t-sm); }
+.quest-form { display: flex; flex-direction: column; gap: var(--e-3); }
+.quest-perg { margin: 0; border: 1px solid var(--borda); min-width: 0; }
+.quest-perg legend { display: flex; gap: 10px; align-items: flex-start; padding: 0; font-size: var(--t-base); font-weight: 800; line-height: 1.35; float: left; width: 100%; margin-bottom: var(--e-2); }
+.quest-perg legend + * { clear: both; }
+.quest-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--verde); color: var(--sobre-verde); font-size: var(--t-sm); }
+.quest-ex { margin: 0 0 var(--e-2); clear: both; }
+.quest-escala { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; clear: both; }
+.quest-escala button { min-height: 52px; border-radius: var(--r-ctl); border: 1.5px solid var(--borda2); background: transparent; color: var(--txt2); font-size: var(--t-lg); font-weight: 800; cursor: pointer; transition: all .16s ease; }
+.quest-escala button:hover { border-color: var(--verde2); }
+.quest-escala button.on { background: var(--verde); border-color: var(--verde); color: var(--sobre-verde); }
+.quest-extremos { display: flex; justify-content: space-between; gap: var(--e-3); margin-top: 6px; font-size: var(--t-xs); color: var(--txt2); }
+.quest-extremos span:last-child { text-align: right; }
+.quest-opcoes { display: flex; flex-direction: column; gap: 8px; clear: both; }
+.quest-opcoes button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; text-align: left; border-radius: var(--r-ctl); border: 1.5px solid var(--borda2); background: transparent; color: var(--txt); font: inherit; font-size: var(--t-md); cursor: pointer; transition: all .16s ease; }
+.quest-opcoes button:hover { border-color: var(--verde2); }
+.quest-opcoes button.on { border-color: var(--verde2); background: rgb(var(--acento-rgb) / .10); font-weight: 700; }
+.quest-radio { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--borda2); display: inline-grid; place-items: center; }
+.quest-opcoes button.on .quest-radio { border-color: var(--verde2); }
+.quest-opcoes button.on .quest-radio::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--verde2); }
+.quest-campo { display: block; margin-top: var(--e-2); clear: both; }
+.quest-campo .rot { display: block; margin-bottom: 4px; font-size: var(--t-sm); font-weight: 700; color: var(--txt2); }
+.quest-perg textarea { margin: 0; clear: both; }
+.quest-enviar { width: 100%; min-height: 52px; }
+.quest-rodape { margin: 0; text-align: center; }
+.quest-escala button:focus-visible, .quest-opcoes button:focus-visible { outline: 2px solid var(--verde2); outline-offset: 2px; }
+
+/* Confirmação */
+.quest-ok { display: flex; flex-direction: column; align-items: center; gap: var(--e-3); text-align: center; padding: var(--e-5) var(--e-4); }
+.quest-ok h2 { margin: 0; }
+.quest-ok p { margin: 0; }
+.quest-ok .btn { width: 100%; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.quest-ok-ico { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--verde); color: var(--sobre-verde); }
+
+/* Admin: situação das alunas e respostas */
+.fb-filtros { margin: 0 0 var(--e-3); }
+.fb-lista { display: flex; flex-direction: column; gap: 6px; }
+.fb-linha { display: flex; align-items: center; gap: var(--e-3); width: 100%; min-height: 60px; padding: 10px 14px; text-align: left; background: var(--card); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--r-sm); font: inherit; cursor: pointer; transition: border-color .16s ease; }
+.fb-linha:hover { border-color: var(--verde2); }
+.fb-linha .muted { font-size: var(--t-xs); }
+.fb-resp { margin: 0; display: flex; flex-direction: column; gap: var(--e-3); }
+.fb-resp dt { font-weight: 800; font-size: var(--t-md); }
+.fb-resp dd { margin: 4px 0 0; white-space: pre-wrap; color: var(--txt); font-size: var(--t-md); }
+.fb-acoes { display: flex; flex-wrap: wrap; gap: var(--e-2); margin-top: var(--e-3); }
+
+/* Chamada na tela inicial da aluna: mesma linha das seções, com a borda em destaque */
+.linha-sec.quest-chamada { border-color: var(--verde2); background: rgb(var(--acento-rgb) / .08); }

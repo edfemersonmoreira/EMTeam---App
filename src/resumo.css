@@ -47,7 +47,7 @@
 .app-admin .resumo { max-width: 760px; }
 
 /* Destaque do treino: evolução real em relação à execução anterior do mesmo treino */
-.destaque { padding: var(--e-4) 18px; border-radius: var(--r-card); background: rgba(var(--acento-rgb), .10); border: 1px solid rgba(var(--acento-rgb), .45); }
+.destaque { padding: var(--e-4) 18px; border-radius: var(--r-card); background: rgb(var(--acento-rgb) / .10); border: 1px solid rgb(var(--acento-rgb) / .45); }
 .destaque h3 { margin: 4px 0 var(--e-3); font-size: var(--t-xl); font-weight: 800; line-height: 1.25; }
 .dq-comp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-2); }
 .dq-comp > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--borda); min-width: 0; }

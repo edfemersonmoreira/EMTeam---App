@@ -76,6 +76,14 @@ export default function Categorias({ onVoltar, trilha }) {
             {!c.principal && <button className="mini" onClick={() => atualizar(c, { ativa: !c.ativa })}>{c.ativa ? 'Desativar' : 'Reativar'}</button>}
             {!c.principal && <button className="mini icone perigo" onClick={() => excluir(c)} aria-label={`Excluir ${c.nome}`} title="Excluir"><Icone nome="x" tam={16} /></button>}
           </div>
+          {!c.principal && (
+            <label className="cat-padrao">
+              <span className="rot">Instruções padrão {c.orientacao_padrao ? '' : '(opcional)'}</span>
+              <textarea key={c.id + (c.orientacao_padrao || '')} rows={2} defaultValue={c.orientacao_padrao || ''} aria-label={`Instruções padrão de ${c.nome}`}
+                placeholder="Preenchidas na série ao escolher este tipo. Você pode editar em cada série."
+                onBlur={e => { const v = e.target.value.trim() || null; if (v !== (c.orientacao_padrao || null)) atualizar(c, { orientacao_padrao: v }) }} />
+            </label>
+          )}
           {corAberta === c.id && (
             <div className="paleta">
               {PALETA.map(p => (

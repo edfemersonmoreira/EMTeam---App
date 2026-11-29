@@ -13,6 +13,8 @@ import { unidades, moverUnidade, podeFazerBiset, novoGrupo } from './bisetUtil'
 import { useDialogo } from './Dialogo'
 import { useSalvamento, StatusSalvo } from './Salvamento'
 import { inserirExercicios, linhasDoModelo } from './prescricao'
+import { aquecimentoPrimeiro, descreverBlocos } from './seriesUtil'
+import { lerGrupos } from './grupos'
 import './editor.css'
 import './treinoBloco.css'
 
@@ -84,7 +86,23 @@ export function Bloco({ b, i, total, cats, onSalvar, onMove, onRemove, onErro, o
     onErro(erro || '')
   }
   const set = c => e => setV({ ...v, [c]: e.target.value })
-  const trocar = e => { if (e.target.value === '__gerenciar') return onGerenciar(); salvar({ categoria_id: e.target.value }) }
+  const { confirmar } = useDialogo()
+  // Ao escolher uma técnica com texto padrão (Dropset, Cluster Set, Rest Pause...), a instrução da série é preenchida.
+  // Se a série já tiver instruções escritas, pergunta antes de substituir. Só esta série muda; o padrão continua igual.
+  async function trocar(e) {
+    const id = e.target.value
+    if (id === '__gerenciar') return onGerenciar()
+    const nova = cats.find(c => c.id === id)
+    const padrao = nova && nova.orientacao_padrao ? nova.orientacao_padrao.trim() : ''
+    const atual = (v.observacao || '').trim()
+    let extra = {}
+    if (padrao && atual !== padrao) {
+      if (!atual) extra = { observacao: padrao }
+      else if (await confirmar({ titulo: `Usar as instruções padrão de ${nova.nome}?`, texto: `Esta série já tem instruções escritas. O texto padrão substitui o atual só nesta série: "${padrao}"`, acao: 'Substituir', cancelar: 'Manter as minhas' })) extra = { observacao: padrao }
+      if (extra.observacao) setComObs(true)
+    }
+    salvar({ categoria_id: id, ...extra })
+  }
 
   // No computador, tudo numa linha: tipo · séries · reps · carga · descanso · ações. A instrução da série
   // aparece quando já tem texto ou quando a pessoa pede ("+ Instrução").
@@ -120,7 +138,10 @@ export function Bloco({ b, i, total, cats, onSalvar, onMove, onRemove, onErro, o
 }
 
 // Exercício dentro do treino: vários tipos de série (blocos) + observação geral
-function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset }) {
+function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando }) {
+  // Recolher/expandir: o conteúdo só fica escondido (não sai da tela), então nada do que foi digitado se perde.
+  const [aberto, setAberto] = useState(true)
+  useEffect(() => { if (comando) setAberto(comando.aberto) }, [comando])
   const blocos = blocosOrdenados(it)
   const legado = !it.blocos
   const [obs, setObs] = useState(it.observacao ?? '')
@@ -149,29 +170,44 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
     }).eq('id', it.id)))
   }
 
+  // Aquecimento sempre antes das demais séries: grava a nova posição só dos tipos de série que mudaram de lugar
+  async function ordenarAquecimento(lista) {
+    const ordenada = aquecimentoPrimeiro(lista, cats)
+    const mudou = ordenada.filter((b, idx) => b.ordem !== idx)
+    if (!mudou.length) return null
+    const r = await Promise.all(ordenada.map((b, idx) => (b.ordem !== idx ? supabase.from('treino_exercicio_series').update({ ordem: idx }).eq('id', b.id) : null)))
+    const falha = r.find(x => x && x.error)
+    return falha ? falha.error : null
+  }
+
   async function addBloco() {
     const principal = cats.find(c => c.principal)
     const temPrincipal = blocos.some(b => principal && b.categoria_id === principal.id)
     const alvo = !temPrincipal ? principal : (cats.find(c => c.ativa && !c.principal) || principal)
     if (!alvo) return onErro('Cadastre uma categoria de série primeiro.')
-    const { error } = await supabase.from('treino_exercicio_series').insert({
+    const { data, error } = await supabase.from('treino_exercicio_series').insert({
       treino_exercicio_id: it.id, categoria_id: alvo.id, ordem: blocos.length, series: 1, repeticoes: '10', descanso_seg: 60,
-    })
+    }).select('id, categoria_id, ordem').single()
     if (error) return onErro(mensagemErro(error))
-    onErro(''); onChange()
+    const e2 = await ordenarAquecimento([...blocos, data])
+    onErro(e2 ? mensagemErro(e2) : ''); onChange()
   }
   async function salvarBloco(b, campos) {
     const erro = await salvo.rodar(async () => {
       const { error } = await supabase.from('treino_exercicio_series').update(campos).eq('id', b.id)
       return error ? mensagemErro(error) : ''
     })
+    if (!erro && campos.categoria_id && campos.categoria_id !== b.categoria_id) {
+      const e2 = await ordenarAquecimento(blocos.map(x => (x.id === b.id ? { ...x, categoria_id: campos.categoria_id } : x)))
+      if (e2) onErro(mensagemErro(e2))
+    }
     if (!erro) onChange()   // atualiza o volume por grupamento do treino
     return erro
   }
   async function moverBloco(j, d) {
     const k = j + d
     if (k < 0 || k >= blocos.length) return
-    const arr = [...blocos]; [arr[j], arr[k]] = [arr[k], arr[j]]
+    const arr = aquecimentoPrimeiro((() => { const a = [...blocos]; [a[j], a[k]] = [a[k], a[j]]; return a })(), cats)
     await Promise.all(arr.map((b, idx) => supabase.from('treino_exercicio_series').update({ ordem: idx }).eq('id', b.id)))
     onChange()
   }
@@ -185,8 +221,12 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
   }
 
   return (
-    <div className="item item-ex">
+    <div className={'item item-ex' + (tom ? ' tom-b' : '') + (aberto ? '' : ' recolhido')}>
       <div className="item-cab">
+        <button type="button" className="item-toggle" onClick={() => setAberto(!aberto)} aria-expanded={aberto}
+          aria-label={aberto ? `Recolher ${nome}` : `Expandir ${nome}`} title={aberto ? 'Recolher' : 'Expandir'}>
+          <Icone nome="chevron" tam={16} />
+        </button>
         <span className="ex-rotulo" title={`Exercício ${i + 1} deste treino`}>{rotulo}</span>
         <strong className="item-nome">{it.exercicios?.nome}</strong>
         <div className="item-acoes">
@@ -203,6 +243,15 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
         </div>
       </div>
 
+      {!aberto && (
+        <button type="button" className="item-resumo" onClick={() => setAberto(true)} aria-label={`Expandir ${nome}`}>
+          {it.grupo_principal && <span className="ir-grupo principal">{it.grupo_principal}</span>}
+          {lerGrupos(it.grupos_secundarios).filter(g => g !== it.grupo_principal).map(g => <span key={g} className="ir-grupo">{g}</span>)}
+          {!it.grupo_principal && <span className="ir-grupo vazio">Sem grupamento principal</span>}
+          <span className="ir-series muted">{legado ? `${it.series}×${it.repeticoes}` : descreverBlocos(blocos, cats)}</span>
+        </button>
+      )}
+      <div className="item-corpo" hidden={!aberto}>
       {biset === 'primeiro' && <p className="biset-nota">Sem intervalo depois deste: a aluna segue direto para o próximo exercício.</p>}
       {biset === 'segundo' && <p className="biset-nota">O descanso deste exercício vale para o bi-set inteiro.</p>}
       {legado ? (
@@ -227,6 +276,7 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
         {!legado && <button type="button" className="mini" onClick={addBloco}><Icone nome="mais" tam={14} /> Tipo de série</button>}
         {!comObs && <button type="button" className="mini" onClick={() => setComObs(true)}><Icone nome="mais" tam={14} /> Observação do exercício</button>}
       </div>
+      </div>
     </div>
   )
 }
@@ -235,6 +285,7 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
 function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino, onChange, onGerenciar }) {
   const items = [...(treino.treino_exercicios || [])].sort((a, b) => a.ordem - b.ordem)
   const [modo, setModo] = useState(null)
+  const [comando, setComando] = useState(null)   // { aberto, n }: recolher ou expandir todos os exercícios do dia
   const [aberto, setAberto] = useState(true)
   const [busca, setBusca] = useState('')
   const [texto, setTexto] = useState('')
@@ -434,6 +485,12 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
         </div>
       )}
 
+      {items.length > 1 && (
+        <div className="recolher-todos">
+          <button type="button" className="mini" onClick={() => setComando(c => ({ aberto: false, n: (c?.n || 0) + 1 }))}>Recolher todos</button>
+          <button type="button" className="mini" onClick={() => setComando(c => ({ aberto: true, n: (c?.n || 0) + 1 }))}>Expandir todos</button>
+        </div>
+      )}
       <div className="dias" role="group" aria-label="Dias da semana deste treino">
         {DIAS.map(([l, d, nome]) => (
           <button key={d} type="button" title={nome} aria-label={nome} aria-pressed={dias.includes(d)}
@@ -445,6 +502,7 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
         const us = unidades(items)
         const item = (it, i, u, k, pos) => (
           <Item key={it.id} it={it} i={i} rotulo={`${letra}${i + 1}`} cats={cats} onMove={mover} onRemove={remover} onDuplicar={duplicarExercicio}
+            tom={i % 2} comando={comando}
             onChange={onChange} onErro={setMsg} onGerenciar={onGerenciar}
             podeSubir={k > 0} podeDescer={k < us.length - 1}
             biset={u.tipo === 'biset' ? (pos === 0 ? 'primeiro' : 'segundo') : null}
@@ -576,6 +634,7 @@ export default function Editor({ ficha, onVoltar, trilha }) {
         : <><Voltar onClick={onVoltar} rotulo="Fichas" /><h3>{ficha.nome}</h3></>}
       {legado && <p className="erro">Para usar tipos de série (aquecimento, backoff, dropset e outros), rode a migração da Etapa 7.1 no Supabase.</p>}
       {msg && <p className="erro">{msg}</p>}
+      {!legado && <PainelVolume ficha treinos={treinos} cats={cats} titulo="Volume da ficha completa (todos os dias)" />}
       {treinos.length > 1 && (
         <div className="treino-nav" role="navigation" aria-label="Ir para o treino">
           {treinos.map((t, idx) => (

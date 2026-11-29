@@ -47,3 +47,15 @@ export function mover(lista, i, d) {
   const arr = [...lista]; [arr[i], arr[k]] = [arr[k], arr[i]]
   return arr
 }
+
+// Aquecimento sempre antes das demais séries do exercício. O tipo é reconhecido pelo nome cadastrado ("Aquecimento").
+// A ordem relativa dentro de cada grupo é mantida (ordenação estável); nada além da posição muda.
+const normalizar = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
+export const ehAquecimento = (categoriaId, cats) => {
+  const c = (cats || []).find(x => x.id === categoriaId)
+  return !!c && normalizar(c.nome) === 'aquecimento'
+}
+export function aquecimentoPrimeiro(blocos, cats) {
+  const lista = blocos || []
+  return [...lista.filter(b => ehAquecimento(b.categoria_id, cats)), ...lista.filter(b => !ehAquecimento(b.categoria_id, cats))]
+}

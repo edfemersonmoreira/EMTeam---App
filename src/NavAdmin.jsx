@@ -8,6 +8,7 @@ export const AREAS_ADMIN = [
   ['exercicios', 'Exercícios', 'dumbbell'],
   ['modelos', 'Modelos de treino', 'modelos'],
   ['alongamentos', 'Alongamentos', 'alongar'],
+  ['questionarios', 'Questionários', 'questionario'],
 ]
 
 export default function NavAdmin({ aba, irPara }) {

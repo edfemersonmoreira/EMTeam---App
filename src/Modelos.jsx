@@ -10,8 +10,9 @@ import { useSalvamento, StatusSalvo } from './Salvamento'
 import Categorias from './Categorias'
 import CategoriaTreino from './CategoriaTreino'
 import { Bloco } from './Editor'
-import { inserirExercicios, linhasDoModelo } from './prescricao'
-import { mover, descreverBlocos } from './seriesUtil'
+import { inserirExercicios, linhasDoModelo, principalAutomatico } from './prescricao'
+import { mover, descreverBlocos, aquecimentoPrimeiro } from './seriesUtil'
+import { lerGrupos } from './grupos'
 import CampoOrientacoes from './Orientacoes'
 import { GruposPrescricao, PainelVolume } from './VolumeGrupos'
 import Etiqueta from './Etiqueta'
@@ -47,7 +48,7 @@ function useCategorias() {
 }
 
 // ---------- Exercício dentro do modelo ----------
-function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset }) {
+function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, tom = 0, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset }) {
   const principal = cats.find(c => c.principal)
   const [blocos, setBlocos] = useState(() => blocosDe(it, principal && principal.id))
   const [obs, setObs] = useState(it.observacao ?? '')
@@ -56,7 +57,9 @@ function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, onGere
   const nome = it.exercicios ? it.exercicios.nome : 'exercício'
   const [comObs, setComObs] = useState(!!it.observacao)
 
-  async function persistir(novos) {
+  const [aberto, setAberto] = useState(true)
+  async function persistir(lista) {
+    const novos = aquecimentoPrimeiro(lista, cats)   // aquecimento sempre antes das demais séries
     setBlocos(novos)
     const p = novos.find(b => { const c = cats.find(x => x.id === b.categoria_id); return c && c.principal }) || novos[0]
     const erro = await salvo.rodar(async () => {
@@ -91,9 +94,13 @@ function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, onGere
   }
 
   return (
-    <div className="item">
+    <div className={'item item-modelo' + (tom ? ' tom-b' : '') + (aberto ? '' : ' recolhido')}>
       <div className="topo">
-        <strong>{i + 1}. {it.exercicios ? it.exercicios.nome : ''}</strong>
+        <span className="row" style={{ margin: 0, gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
+          <button type="button" className="item-toggle" onClick={() => setAberto(!aberto)} aria-expanded={aberto}
+            aria-label={aberto ? `Recolher ${nome}` : `Expandir ${nome}`} title={aberto ? 'Recolher' : 'Expandir'}><Icone nome="chevron" tam={16} /></button>
+          <strong>{i + 1}. {it.exercicios ? it.exercicios.nome : ''}</strong>
+        </span>
         <div className="row" style={{ margin: 0 }}>
           <StatusSalvo s={salvo} />
           <button className="mini icone" disabled={!podeSubir} onClick={() => onMove(i, -1)} aria-label={biset ? `Subir o bi-set com ${nome}` : `Subir ${nome}`} title="Subir"><Icone nome="cima" tam={16} /></button>
@@ -106,6 +113,15 @@ function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, onGere
           ]} />
         </div>
       </div>
+      {!aberto && (
+        <button type="button" className="item-resumo" onClick={() => setAberto(true)} aria-label={`Expandir ${nome}`}>
+          {it.grupo_principal && <span className="ir-grupo principal">{it.grupo_principal}</span>}
+          {lerGrupos(it.grupos_secundarios).filter(g => g !== it.grupo_principal).map(g => <span key={g} className="ir-grupo">{g}</span>)}
+          {!it.grupo_principal && <span className="ir-grupo vazio">Sem grupamento principal</span>}
+          <span className="ir-series muted">{descreverBlocos(blocos, cats)}</span>
+        </button>
+      )}
+      <div className="item-corpo" hidden={!aberto}>
       {biset === 'primeiro' && <p className="biset-nota">Sem intervalo depois deste: a aluna segue direto para o próximo exercício.</p>}
       {biset === 'segundo' && <p className="biset-nota">O descanso deste exercício vale para o bi-set inteiro.</p>}
       {blocos.map((b, j) => (
@@ -124,6 +140,7 @@ function ItemModelo({ it, i, cats, onMove, onRemove, onErro, onAtualizar, onGere
       <div className="item-rodape">
         <button type="button" className="mini" onClick={addBloco}><Icone nome="mais" tam={14} /> Tipo de série</button>
         {!comObs && <button type="button" className="mini" onClick={() => setComObs(true)}><Icone nome="mais" tam={14} /> Observação do exercício</button>}
+      </div>
       </div>
     </div>
   )
@@ -176,6 +193,7 @@ function EditorModelo({ id, onVoltar }) {
     const { error } = await supabase.from('modelo_itens').insert({
       modelo_id: id, exercicio_id: ex.id, ordem: itens.length, series: 3, repeticoes: '10', descanso_seg: 60, blocos: [bloco],
       orientacoes: ex.orientacoes || '',   // copiadas da biblioteca; vazio se não houver
+      grupo_principal: principalAutomatico(lerGrupos(ex.grupo_muscular)),   // um só grupamento na biblioteca: já entra como principal
     })
     if (error) return setMsg(mensagemErro(error))
     setMsg(''); setAdicionando(false); setBusca(''); carregar()
@@ -255,7 +273,7 @@ function EditorModelo({ id, onVoltar }) {
             const us = unidades(itens)
             const item = (it, i, u, k, pos) => (
               <ItemModelo key={it.id + ':' + recarga} it={it} i={i} cats={cats} onMove={moverItem} onRemove={remover}
-                onAtualizar={(id, campos) => setItens(xs => xs.map(x => (x.id === id ? { ...x, ...campos } : x)))}
+                onAtualizar={(id, campos) => setItens(xs => xs.map(x => (x.id === id ? { ...x, ...campos } : x)))} tom={i % 2}
                 onErro={setMsg} onGerenciar={() => setGerenciar(true)}
                 podeSubir={k > 0} podeDescer={k < us.length - 1}
                 biset={u.tipo === 'biset' ? (pos === 0 ? 'primeiro' : 'segundo') : null}

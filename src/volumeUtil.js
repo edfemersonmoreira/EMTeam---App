@@ -45,3 +45,27 @@ export function opcoesDeGrupo(doLivro, principal, secundarios) {
   const extras = [principal, ...lerGrupos(secundarios)].filter(g => g && !lista.includes(g))
   return [...lista, ...new Set(extras)]
 }
+
+// Seleção por toque nos botões de grupamento de uma prescrição:
+//  - grupamento livre: vira principal se ainda não houver; senão, secundário
+//  - secundário: vira principal (o antigo principal passa a ser o primeiro secundário)
+//  - principal: sai da seleção (o primeiro secundário, se houver, assume como principal)
+// Um grupamento nunca fica como principal e secundário ao mesmo tempo.
+export function tocarGrupo({ principal, secundarios }, g) {
+  const p = principal || ''
+  const sec = (secundarios || []).filter(x => x && x !== p)
+  if (g === p) {
+    const [novo = '', ...resto] = sec
+    return { principal: novo, secundarios: resto }
+  }
+  if (sec.includes(g)) {
+    return { principal: g, secundarios: [...(p ? [p] : []), ...sec.filter(x => x !== g)] }
+  }
+  return p ? { principal: p, secundarios: [...sec, g] } : { principal: g, secundarios: sec }
+}
+
+// Volume da ficha inteira: soma dos dias (cada dia calculado com volumePorGrupo), mesmas regras.
+export function volumeDaFicha(treinos, principalIds) {
+  const itens = (treinos || []).flatMap(t => t.treino_exercicios || [])
+  return volumePorGrupo(itens, principalIds)
+}

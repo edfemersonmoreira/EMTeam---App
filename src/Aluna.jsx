@@ -9,6 +9,8 @@ import Avatar from './Avatar'
 import Icone from './Icone'
 import './along.css'
 import { WHATSAPP } from './config'
+import Questionario from './Questionario'
+import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
 
@@ -30,11 +32,17 @@ export default function Aluna({ perfil }) {
   const [msg, setMsg] = useState('')
   const [seqN, setSeqN] = useState(0)
   const [aero, setAero] = useState({ presc: [], ativa: false })
+  const [feedback, setFeedback] = useState(null)   // resposta do questionário de atualização da ficha ativa (se houver)
 
   async function carregar() {
     const f = await supabase.from('fichas').select('*').eq('aluna_id', perfil.id).eq('ativa', true).maybeSingle()
     if (f.error) return setMsg(mensagemErro(f.error))
     setFicha(f.data)
+    if (f.data) {
+      // Questionário de atualização desta ficha. Sem a tabela (banco antigo), o questionário simplesmente não aparece.
+      const q = await supabase.from('feedbacks').select('*').eq('ficha_id', f.data.id).maybeSingle()
+      setFeedback(q.error ? null : q.data)
+    } else setFeedback(null)
     if (f.data) {
       const t = await supabase.from('treinos')
         .select('*, treino_exercicios(id, ordem, series, repeticoes, exercicios(nome, grupo_muscular))')
@@ -89,6 +97,9 @@ export default function Aluna({ perfil }) {
   }
   if (tela === 'alongamentos') {
     return <main><AlongAluna perfil={perfil} onVoltar={() => { setTela('home'); carregar() }} /></main>
+  }
+  if (tela === 'questionario' && ficha) {
+    return <main><Questionario perfil={perfil} ficha={ficha} feedback={feedback} onVoltar={() => { setTela('home'); carregar() }} /></main>
   }
   if (tela === 'historico') {
     return <main><Historico alunaId={perfil.id} titulo="Histórico de cargas" onVoltar={() => setTela('home')} /></main>
@@ -206,6 +217,20 @@ export default function Aluna({ perfil }) {
       </div>
 
       <div className="secoes">
+      {(() => {
+        const q = situacao(ficha, feedback)
+        if (q.estado !== 'aberto' && q.estado !== 'correcao') return null
+        return (
+          <button className="linha-sec quest-chamada" onClick={() => setTela('questionario')}>
+            <span className="ico"><Icone nome="questionario" tam={22} /></span>
+            <span className="grow">
+              <strong>Questionário de atualização</strong>
+              <span className="muted bl">{q.estado === 'correcao' ? 'Correção liberada pelo treinador' : q.atrasado ? 'Seu período terminou: responda para a atualização do treino' : `Disponível até o fim do período (${fmtDia(q.periodo.fim)})`}</span>
+            </span>
+            <Icone nome="chevron" tam={16} />
+          </button>
+        )
+      })()}
       {seqN > 0 && (
         <button className="linha-sec" onClick={() => setTela('alongamentos')}>
           <span className="ico"><Icone nome="alongar" tam={22} /></span>

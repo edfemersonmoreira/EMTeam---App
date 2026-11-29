@@ -4,6 +4,7 @@ import Exercicios from './Exercicios'
 import Alunas from './Alunas'
 import Fichas from './Fichas'
 import Historico from './Historico'
+import FeedbacksAdmin from './FeedbacksAdmin'
 import Alongamentos from './Alongamentos'
 import AerobicoAdmin from './AerobicoAdmin'
 import Modelos from './Modelos'
@@ -116,6 +117,7 @@ export default function App() {
       : aba === 'inicio' ? <Inicio perfil={perfil} irPara={irPara} abrirAluna={abrirAluna} /> : (
         <main className="wide">
           {aba === 'alongamentos' ? <Alongamentos />
+            : aba === 'questionarios' ? <FeedbacksAdmin />
             : aba === 'modelos' ? <Modelos />
             : aba === 'exercicios' ? <Exercicios />
             : aeroSel ? <AerobicoAdmin aluna={aeroSel} trilha={trilhaAluna} onVoltar={() => setAeroSel(null)} />

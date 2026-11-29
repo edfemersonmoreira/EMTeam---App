@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { remapearGrupos } from './bisetUtil'
+import { lerGrupos } from './grupos'
 
 // Insere exercícios em um treino, cada um com seus tipos de série (blocos). Sempre cria cópias novas:
 // nada aqui altera modelos, outros treinos ou o histórico de cargas.
@@ -8,14 +9,18 @@ import { remapearGrupos } from './bisetUtil'
 //   orientacoes: texto próprio do exercício neste treino. Quando a linha não traz a chave (exercício vindo da
 //   biblioteca ou de um modelo antigo), copia as orientações cadastradas na biblioteca; sem orientações, fica vazio.
 // Devolve o erro (ou null).
+// Exercício com UM grupamento na biblioteca entra com ele como principal; com dois ou mais, a escolha fica com quem prescreve.
+export const principalAutomatico = grupos => (grupos && grupos.length === 1 ? grupos[0] : null)
+
 export async function inserirExercicios(treinoId, base, linhasOriginais, cats) {
   const linhas = remapearGrupos(linhasOriginais)
-  const faltam = [...new Set(linhas.filter(l => l.orientacoes === undefined).map(l => l.exercicio_id))]
-  const daBiblioteca = {}
-  if (faltam.length) {
-    const { data, error } = await supabase.from('exercicios').select('id, orientacoes').in('id', faltam)
+  // Da biblioteca: orientações (para quem ainda não tem as próprias) e grupamentos (principal automático quando há um só)
+  const ids = [...new Set(linhas.map(l => l.exercicio_id))]
+  const daBiblioteca = {}, gruposDe = {}
+  if (ids.length) {
+    const { data, error } = await supabase.from('exercicios').select('id, orientacoes, grupo_muscular').in('id', ids)
     if (error) return error
-    ;(data || []).forEach(e => { daBiblioteca[e.id] = e.orientacoes || '' })
+    ;(data || []).forEach(e => { daBiblioteca[e.id] = e.orientacoes || ''; gruposDe[e.id] = lerGrupos(e.grupo_muscular) })
   }
   const principal = cats.find(c => c.principal)
   const existentes = new Set(cats.map(c => c.id))
@@ -28,7 +33,7 @@ export async function inserirExercicios(treinoId, base, linhasOriginais, cats) {
       series: l.series || 3, repeticoes: l.repeticoes || '10', descanso_seg: l.descanso_seg ?? null, observacao: l.observacao ?? null,
       biset_grupo: l.biset_grupo || null,
       // Classificação muscular da prescrição: copiada quando a origem tem; nunca preenchida automaticamente
-      grupo_principal: l.grupo_principal || null, grupos_secundarios: l.grupos_secundarios || null,
+      grupo_principal: l.grupo_principal || principalAutomatico(gruposDe[l.exercicio_id]), grupos_secundarios: l.grupos_secundarios || null,
       orientacoes: l.orientacoes === undefined ? (daBiblioteca[l.exercicio_id] ?? '') : l.orientacoes,
     }).select('id').single()
     if (error) return desfazer(error)

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { juntarGrupos, lerGrupos } from './grupos'
-import { volumePorGrupo, opcoesDeGrupo } from './volumeUtil'
+import { volumePorGrupo, volumeDaFicha, opcoesDeGrupo, tocarGrupo } from './volumeUtil'
 
-// Classificação muscular de UM exercício dentro de um treino ou modelo.
-// Mostra só os grupamentos cadastrados na biblioteca para aquele exercício. Nada é escolhido automaticamente.
+// Classificação muscular de UM exercício dentro de um treino ou modelo, por botões (um por grupamento da biblioteca).
+// 1º toque = principal, toques seguintes = secundários. Tocar num secundário o torna principal; tocar no principal o tira.
 //   doLivro       exercicios.grupo_muscular (biblioteca; nunca é alterado aqui)
 //   principal     grupo_principal desta prescrição (ou nulo)
 //   secundarios   grupos_secundarios desta prescrição (texto separado por vírgula, ou nulo)
@@ -13,52 +13,49 @@ export function GruposPrescricao({ doLivro, principal, secundarios, nome, salvar
   const [sec, setSec] = useState(lerGrupos(secundarios))
   const opcoes = opcoesDeGrupo(doLivro, p, sec.join(', '))
 
-  async function gravar(novoP, novoSec) {
-    const antes = [p, sec]
-    setP(novoP); setSec(novoSec)
-    const erro = await salvar({ grupo_principal: novoP || null, grupos_secundarios: juntarGrupos(novoSec) })
-    if (erro) { setP(antes[0]); setSec(antes[1]) }   // volta ao que estava salvo
+  async function tocar(g) {
+    const antes = { p, sec }
+    const novo = tocarGrupo({ principal: p, secundarios: sec }, g)
+    setP(novo.principal); setSec(novo.secundarios)
+    const erro = await salvar({ grupo_principal: novo.principal || null, grupos_secundarios: juntarGrupos(novo.secundarios) })
+    if (erro) { setP(antes.p); setSec(antes.sec) }   // volta ao que estava salvo
   }
-  // O principal nunca fica também como secundário
-  const trocarPrincipal = g => gravar(g, sec.filter(x => x !== g))
-  const alternarSec = g => gravar(p, sec.includes(g) ? sec.filter(x => x !== g) : [...sec, g])
 
   if (opcoes.length === 0) {
     return <p className="gp-vazio muted pequeno">Sem grupamentos cadastrados na biblioteca para este exercício.</p>
   }
+  const estado = g => (g === p ? 'principal' : sec.includes(g) ? 'secundario' : '')
   return (
     <div className="gp" role="group" aria-label={`Grupamentos de ${nome} neste treino`}>
-      <label className="gp-principal">
-        <span className="rot">Grupamento principal</span>
-        <select value={p} onChange={e => trocarPrincipal(e.target.value)} aria-label={`Grupamento principal de ${nome}`}>
-          <option value="">Não definido</option>
-          {opcoes.map(g => <option key={g} value={g}>{g}</option>)}
-        </select>
-      </label>
-      {opcoes.length > 1 && (
-        <div className="gp-sec">
-          <span className="rot">Secundários</span>
-          <div className="gp-chips">
-            {opcoes.filter(g => g !== p).map(g => (
-              <button key={g} type="button" className={'chip' + (sec.includes(g) ? ' on' : '')} aria-pressed={sec.includes(g)}
-                onClick={() => alternarSec(g)}>{g}</button>
-            ))}
-          </div>
-        </div>
-      )}
+      <span className="rot">Grupamentos{opcoes.length > 1 && <span className="gp-dica"> · 1º toque: principal · 2º: secundário</span>}</span>
+      <div className="gp-chips">
+        {opcoes.map(g => {
+          const e = estado(g)
+          return (
+            <button key={g} type="button" className={'gp-chip' + (e ? ' ' + e : '')} aria-pressed={!!e}
+              aria-label={`${g}${e === 'principal' ? ', principal' : e === 'secundario' ? ', secundário' : ''}`}
+              title={e === 'principal' ? 'Principal. Toque para tirar.' : e === 'secundario' ? 'Secundário. Toque para tornar principal.' : 'Toque para selecionar'}
+              onClick={() => tocar(g)}>
+              {e && <span className="gp-marca" aria-hidden="true">{e === 'principal' ? 'P' : 'S'}</span>}
+              {g}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
 // Painel compacto com o volume do dia: séries principais por grupamento principal, secundários à parte.
-export function PainelVolume({ itens, cats }) {
+export function PainelVolume({ itens, cats, titulo = 'Séries principais por grupamento', ficha = false, treinos }) {
   const principalIds = new Set((cats || []).filter(c => c.principal).map(c => c.id))
-  const V = volumePorGrupo(itens, principalIds)
-  if (!itens || itens.length === 0) return null
+  const V = ficha ? volumeDaFicha(treinos, principalIds) : volumePorGrupo(itens, principalIds)
+  if (!ficha && (!itens || itens.length === 0)) return null
+  if (ficha && V.total === 0) return null
   return (
-    <section className="painel-volume" aria-label="Volume por grupamento neste treino">
+    <section className={'painel-volume' + (ficha ? ' pv-ficha' : '')} aria-label={ficha ? 'Volume por grupamento da ficha completa' : 'Volume por grupamento neste treino'}>
       <div className="pv-cab">
-        <strong>Séries principais por grupamento</strong>
+        <strong>{titulo}</strong>
         <span className="muted pequeno">{V.total} no total</span>
       </div>
       {V.grupos.length > 0 ? (
