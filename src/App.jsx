@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase'
+import { supabase, idVisualizacao, ativarVisualizacao } from './supabase'
+import PreviaAluna from './PreviaAluna'
 import Exercicios from './Exercicios'
 import Alunas from './Alunas'
 import Fichas from './Fichas'
@@ -42,6 +43,46 @@ function Login({ aviso }) {
   )
 }
 
+// Cabeçalho do app (logo, tema e menu da conta). O mesmo para admin, aluna e visualização como aluna.
+function CabecalhoApp({ itensConta }) {
+  return (
+    <header>
+      <Logo />
+      <span className="cab-acoes">
+        <TemaBotao />
+        {/* Conta: trocar senha e sair ficam juntos num menu, longe de toques acidentais */}
+        <Menu rotulo="Conta" icone="usuario" classe="cab-btn" itens={itensConta} />
+      </span>
+    </header>
+  )
+}
+
+// "Visualizar como aluna": roda dentro da moldura aberta pelo admin (?visualizar=<id>). É o mesmo componente
+// da aluna (Aluna), com os dados dela; a trava de gravação é ligada antes de qualquer tela da aluna aparecer.
+function VisualizacaoAluna({ alunaId }) {
+  useState(() => { ativarVisualizacao(); return true })
+  const [aluna, setAluna] = useState(undefined)
+  useEffect(() => {
+    supabase.from('profiles').select('*').eq('id', alunaId).maybeSingle().then(({ data }) => setAluna(data && data.papel === 'aluna' ? data : null))
+  }, [alunaId])
+  const sair = () => {
+    if (window.parent !== window) window.parent.postMessage({ tipo: 'emteam-sair-visualizacao' }, window.location.origin)
+    else window.location.href = window.location.pathname
+  }
+  return (
+    <div className="app">
+      <div className="faixa-visualizacao" role="status">
+        <span><strong>Visualizando como {aluna ? aluna.nome.split(' ')[0] : 'aluna'}</strong> · nada do que você tocar é salvo</span>
+        <button type="button" onClick={sair}>Sair</button>
+      </div>
+      <CabecalhoApp itensConta={[{ rotulo: 'Sair da visualização', onClick: sair }]} />
+      {aluna === undefined ? <p className="center">Carregando…</p>
+        : aluna === null ? <main><p className="muted">Aluna não encontrada.</p></main>
+        : <Aluna perfil={aluna} visualizacao />}
+    </div>
+  )
+}
+
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [perfil, setPerfil] = useState(null)
@@ -49,6 +90,7 @@ export default function App() {
   const [alunaSel, setAlunaSel] = useState(null)
   const [evolSel, setEvolSel] = useState(null)
   const [aeroSel, setAeroSel] = useState(null)
+  const [visSel, setVisSel] = useState(null)   // aluna aberta em "Visualizar como aluna"
   const [senhaAberta, setSenhaAberta] = useState(false)
   const [deInicio, setDeInicio] = useState(false)   // aluna/ficha aberta a partir de uma notificação: "Voltar" retorna ao Início
   const [aviso, setAviso] = useState('')
@@ -94,7 +136,8 @@ export default function App() {
   if (!perfil) return <p className="center">Carregando…</p>
 
   const admin = perfil.papel === 'admin'
-  const irPara = a => { setAba(a); setAlunaSel(null); setEvolSel(null); setAeroSel(null); setDeInicio(false) }
+  if (admin && idVisualizacao) return <VisualizacaoAluna alunaId={idVisualizacao} />
+  const irPara = a => { setAba(a); setAlunaSel(null); setEvolSel(null); setAeroSel(null); setVisSel(null); setDeInicio(false) }
   // Abre a ficha ou a evolução de uma aluna direto de uma notificação do Início
   const abrirAluna = (tipo, aluna) => {
     setAba('alunas'); setAlunaSel(null); setEvolSel(null); setAeroSel(null); setDeInicio(true)
@@ -120,10 +163,11 @@ export default function App() {
             : aba === 'questionarios' ? <FeedbacksAdmin />
             : aba === 'modelos' ? <Modelos />
             : aba === 'exercicios' ? <Exercicios />
+            : visSel ? <PreviaAluna aluna={visSel} trilha={[...trilhaAluna, { rotulo: visSel.nome }]} onFechar={() => setVisSel(null)} />
             : aeroSel ? <AerobicoAdmin aluna={aeroSel} trilha={trilhaAluna} onVoltar={() => setAeroSel(null)} />
             : alunaSel ? <Fichas aluna={alunaSel} trilha={trilhaAluna} onVoltar={voltar(() => setAlunaSel(null))} />
             : evolSel ? <Historico alunaId={evolSel.id} titulo={`Cargas de ${evolSel.nome}`} trilha={[...trilhaAluna, { rotulo: evolSel.nome }]} onVoltar={voltar(() => setEvolSel(null))} />
-            : <Alunas onFichas={setAlunaSel} onEvolucao={setEvolSel} onAerobico={setAeroSel} />}
+            : <Alunas onFichas={setAlunaSel} onEvolucao={setEvolSel} onAerobico={setAeroSel} onVisualizar={setVisSel} />}
         </main>
       )
     conteudo = (
@@ -140,17 +184,10 @@ export default function App() {
 
   return (
     <div className={'app' + (admin ? ' app-admin' : '')}>
-      <header>
-        <Logo />
-        <span className="cab-acoes">
-          <TemaBotao />
-          {/* Conta: trocar senha e sair ficam juntos num menu, longe de toques acidentais */}
-          <Menu rotulo="Conta" icone="usuario" classe="cab-btn" itens={[
-            { rotulo: 'Trocar senha', onClick: () => setSenhaAberta(true) },
-            { rotulo: 'Sair do app', onClick: () => supabase.auth.signOut(), perigo: true },
-          ]} />
-        </span>
-      </header>
+      <CabecalhoApp itensConta={[
+        { rotulo: 'Trocar senha', onClick: () => setSenhaAberta(true) },
+        { rotulo: 'Sair do app', onClick: () => supabase.auth.signOut(), perigo: true },
+      ]} />
       {conteudo}
     </div>
   )

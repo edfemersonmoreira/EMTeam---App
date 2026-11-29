@@ -150,3 +150,14 @@ table.hist tr:last-child td { border-bottom: 0; }
 .cargas-ex { display: flex; align-items: center; gap: var(--e-3); width: 100%; min-height: 56px; padding: 8px 12px; text-align: left; background: var(--card); color: var(--txt); border: 1px solid var(--borda); border-radius: var(--r-sm); cursor: pointer; font: inherit; transition: border-color .16s ease; }
 .cargas-ex:hover { border-color: var(--verde2); }
 .cargas-ex .muted { font-size: var(--t-xs); }
+
+/* Dia de descanso com o próximo treino: prévia no mesmo formato do bloco do treino do dia, em tom calmo,
+   e o aviso de descanso logo abaixo, como informação secundária */
+.bloco.calmo.dia-descanso .proximo h3 { margin: 4px 0 2px; font-size: var(--t-2xl); font-weight: 800; letter-spacing: -.01em; }
+.bloco.calmo.dia-descanso .data { color: var(--txt2); }
+.bloco.calmo.dia-descanso .topo-cat > span:first-child { color: var(--verde2); font-weight: 700; }
+.bloco.calmo.dia-descanso .prox-quando { margin: 0 0 8px; font-weight: 700; }
+.bloco.calmo.dia-descanso .linha-prev { border-top-color: var(--borda); }
+.bloco.calmo.dia-descanso .mais { border-top-color: var(--borda); }
+.descanso-aviso { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--borda2); }
+.descanso-aviso h3 { font-size: var(--t-base) !important; }

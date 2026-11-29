@@ -20,7 +20,9 @@ const orientDe = ex => (ex.orientacoes != null ? ex.orientacoes : (ex.exercicios
 const nomeDe = ex => (ex.exercicios ? ex.exercicios.nome : '')
 const prescricaoDe = ex => ex.blocos.map(b => `${b.categorias_serie.nome} ${b.series}×${b.repeticoes || '–'}${b.carga ? ` (${b.carga})` : ''}`).join(' · ')
 
-export default function Executar({ treino, perfil, onSair }) {
+// visualizacao: o admin está vendo como a aluna. A tela é a mesma, mas nada é gravado:
+// não abre sessão, não salva séries e não finaliza o treino (os toques valem só nesta tela).
+export default function Executar({ treino, perfil, onSair, visualizacao = false }) {
   const [itens, setItens] = useState([])
   const [sessao, setSessao] = useState(null)
   const [reg, setReg] = useState({})
@@ -53,6 +55,11 @@ export default function Executar({ treino, perfil, onSair }) {
       const lista = te.data.map(it => { const blocos = blocosDoExercicio(it); return { ...it, blocos, slots: expandir(blocos) } })
       setItens(lista)
 
+      if (visualizacao) {
+        setSessao({ id: null }); setReg({}); setTocados({})
+        await carregarUltimos(lista, null)
+        return setCarregando(false)
+      }
       const desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
       const s = await supabase.from('sessoes').select('*').eq('aluna_id', perfil.id)
         .eq('treino_id', treino.id).is('finalizada_em', null).gte('iniciada_em', desde)
@@ -74,17 +81,7 @@ export default function Executar({ treino, perfil, onSair }) {
       setReg(m)
       setTocados(Object.fromEntries(Object.keys(m).map(k => [k, true])))
 
-      // Última carga de cada exercício, separada por categoria (a principal não se mistura com aquecimento etc.)
-      const ids = lista.map(x => x.exercicio_id)
-      if (ids.length) {
-        const h = await supabase.from('registros_series')
-          .select(legado.current ? 'exercicio_id, carga_kg, repeticoes, registrado_em' : 'exercicio_id, categoria_id, carga_kg, repeticoes, registrado_em')
-          .eq('aluna_id', perfil.id).in('exercicio_id', ids).eq('concluida', true)
-          .neq('sessao_id', sess.id).order('registrado_em', { ascending: false }).limit(600)
-        const u = {}
-        ;(h.data || []).forEach(x => { const k = chaveUltimo(x.exercicio_id, x.categoria_id); if (!u[k]) u[k] = x })
-        setUltimo(u)
-      }
+      await carregarUltimos(lista, sess.id)
       setCarregando(false)
     })()
   }, [])
@@ -98,6 +95,20 @@ export default function Executar({ treino, perfil, onSair }) {
     }, 500)
     return () => clearInterval(id)
   }, [ate])
+
+  // Última carga de cada exercício, separada por categoria (a principal não se mistura com aquecimento etc.)
+  async function carregarUltimos(lista, sessaoAtual) {
+    const ids = lista.map(x => x.exercicio_id)
+    if (!ids.length) return
+    let q = supabase.from('registros_series')
+      .select(legado.current ? 'exercicio_id, carga_kg, repeticoes, registrado_em' : 'exercicio_id, categoria_id, carga_kg, repeticoes, registrado_em')
+      .eq('aluna_id', perfil.id).in('exercicio_id', ids).eq('concluida', true)
+    if (sessaoAtual) q = q.neq('sessao_id', sessaoAtual)
+    const h = await q.order('registrado_em', { ascending: false }).limit(600)
+    const u = {}
+    ;(h.data || []).forEach(x => { const k = chaveUltimo(x.exercicio_id, x.categoria_id); if (!u[k]) u[k] = x })
+    setUltimo(u)
+  }
 
   function valor(ex, slot) {
     const r = reg[chave(ex, slot)]
@@ -117,6 +128,7 @@ export default function Executar({ treino, perfil, onSair }) {
     const atual = { ...valor(ex, slot), ...novo }
     const k = chave(ex, slot)
     setReg(r => ({ ...r, [k]: atual }))
+    if (visualizacao) return Promise.resolve()   // visualização: só na tela
     const p = (fila.current[k] || Promise.resolve()).then(() => gravar(ex, slot, atual))
     fila.current[k] = p.catch(() => {})
     return p
@@ -200,6 +212,7 @@ export default function Executar({ treino, perfil, onSair }) {
 
   async function finalizar(e) {
     e.preventDefault()
+    if (visualizacao) { setAte(null); return onSair() }   // visualização: o treino não é finalizado
     const { error } = await supabase.from('sessoes').update({
       finalizada_em: new Date().toISOString(), cansaco: fim.cansaco || null, observacao: fim.obs || null,
     }).eq('id', sessao.id)

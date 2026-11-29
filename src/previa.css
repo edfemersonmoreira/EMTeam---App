@@ -1,0 +1,16 @@
+/* "Visualizar como aluna": barra de tamanhos e palco com a moldura do app */
+.previa-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2); margin: 0 0 var(--e-3); }
+.previa-barra .chips { margin: 0; }
+.previa-aviso { margin: 0 0 var(--e-3); }
+.previa-palco { display: flex; justify-content: center; padding: var(--e-4) var(--e-2); border: 1px solid var(--borda); border-radius: var(--r-card); background: var(--bg2); overflow-x: auto; }
+.previa-moldura { display: block; max-width: 100%; border: 1px solid var(--borda2); border-radius: 18px; background: var(--bg); box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.previa-palco.celular .previa-moldura { border-radius: 28px; border-width: 6px; border-color: var(--borda2); }
+.previa-palco.computador { padding: var(--e-2); }
+
+/* Dentro da moldura: faixa fixa avisando que é uma visualização */
+.faixa-visualizacao {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: var(--e-2);
+  padding: 6px 12px; background: #E0A93B; color: #1b1406; font-size: var(--t-sm);
+}
+.faixa-visualizacao button { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: rgb(0 0 0 / .14); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+.faixa-visualizacao button:hover { background: rgb(0 0 0 / .22); }

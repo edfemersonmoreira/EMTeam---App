@@ -11,7 +11,7 @@ import './alunas.css'
 
 const iniciais = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 
-export default function Alunas({ onFichas, onEvolucao, onAerobico }) {
+export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar }) {
   const [lista, setLista] = useState([])
   const [edit, setEdit] = useState(null)
   const [nova, setNova] = useState(null)
@@ -190,6 +190,7 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico }) {
                 <button className="acao" onClick={() => onEvolucao(a)} aria-label={`Cargas e evolução de ${a.nome}`}><Icone nome="grafico" tam={18} />Cargas</button>
                 <button className="acao" onClick={() => onAerobico(a)} aria-label={`Aeróbico de ${a.nome}`}><Icone nome="coracao" tam={18} />Aeróbico</button>
                 <Menu rotulo={`Mais ações para ${a.nome}`} itens={[
+                  { rotulo: 'Visualizar como aluna', onClick: () => onVisualizar(a), oculto: !onVisualizar },
                   { rotulo: 'Editar dados', onClick: () => setEdit(a) },
                   a.ativa
                     ? { rotulo: 'Desativar aluna', onClick: () => setConfirmar(a.id), perigo: true }

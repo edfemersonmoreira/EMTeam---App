@@ -15,6 +15,7 @@ import { useSalvamento, StatusSalvo } from './Salvamento'
 import { inserirExercicios, linhasDoModelo } from './prescricao'
 import { aquecimentoPrimeiro, descreverBlocos } from './seriesUtil'
 import { lerGrupos } from './grupos'
+import PreviaAluna from './PreviaAluna'
 import './editor.css'
 import './treinoBloco.css'
 
@@ -138,9 +139,10 @@ export function Bloco({ b, i, total, cats, onSalvar, onMove, onRemove, onErro, o
 }
 
 // Exercício dentro do treino: vários tipos de série (blocos) + observação geral
-function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando }) {
+function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando, novo = false }) {
   // Recolher/expandir: o conteúdo só fica escondido (não sai da tela), então nada do que foi digitado se perde.
-  const [aberto, setAberto] = useState(true)
+  // Começa recolhido; um exercício que acabou de ser incluído já abre, pronto para editar.
+  const [aberto, setAberto] = useState(novo)
   useEffect(() => { if (comando) setAberto(comando.aberto) }, [comando])
   const blocos = blocosOrdenados(it)
   const legado = !it.blocos
@@ -282,11 +284,13 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
 }
 
 // Um dia de treino: container próprio, com cabeçalho em destaque, exercícios identificados pela letra do dia e ações dentro do mesmo bloco
-function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino, onChange, onGerenciar }) {
+function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino, onChange, onGerenciar, aberto, onAlternar }) {
   const items = [...(treino.treino_exercicios || [])].sort((a, b) => a.ordem - b.ordem)
   const [modo, setModo] = useState(null)
   const [comando, setComando] = useState(null)   // { aberto, n }: recolher ou expandir todos os exercícios do dia
-  const [aberto, setAberto] = useState(true)
+  // Exercícios que já existiam quando a ficha foi aberta começam recolhidos; os incluídos depois abrem.
+  const iniciais = useRef(null)
+  if (iniciais.current === null) iniciais.current = new Set((treino.treino_exercicios || []).map(x => x.id))
   const [busca, setBusca] = useState('')
   const [texto, setTexto] = useState('')
   const [previa, setPrevia] = useState(null)
@@ -454,9 +458,10 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
   const reconhecidos = previa ? previa.filter(p => p.item) : []
 
   return (
-    <section className="treino-bloco" id={`treino-${treino.id}`} aria-label={treino.nome}>
-      <div className="treino-cab">
-        <button className="treino-toggle" onClick={() => setAberto(!aberto)} aria-expanded={aberto} aria-label={aberto ? 'Recolher treino' : 'Expandir treino'}>
+    <section className={'treino-bloco' + (aberto ? ' aberto' : ' fechado')} id={`treino-${treino.id}`} aria-label={treino.nome}>
+      {/* Tocar no cabeçalho do dia (fora do nome e dos botões) também abre ou recolhe o dia */}
+      <div className="treino-cab" onClick={e => { if (!e.target.closest('input, button, a, [role="menu"]')) onAlternar() }}>
+        <button className="treino-toggle" onClick={onAlternar} aria-expanded={aberto} aria-label={aberto ? `Recolher ${treino.nome}` : `Expandir ${treino.nome}`}>
           <Icone nome="chevron" tam={18} />
         </button>
         <span className="treino-letra" aria-hidden="true">{letra}</span>
@@ -502,7 +507,7 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
         const us = unidades(items)
         const item = (it, i, u, k, pos) => (
           <Item key={it.id} it={it} i={i} rotulo={`${letra}${i + 1}`} cats={cats} onMove={mover} onRemove={remover} onDuplicar={duplicarExercicio}
-            tom={i % 2} comando={comando}
+            tom={i % 2} comando={comando} novo={!iniciais.current.has(it.id)}
             onChange={onChange} onErro={setMsg} onGerenciar={onGerenciar}
             podeSubir={k > 0} podeDescer={k < us.length - 1}
             biset={u.tipo === 'biset' ? (pos === 0 ? 'primeiro' : 'segundo') : null}
@@ -584,7 +589,9 @@ const letraDoTreino = (t, idx) => {
   return m ? m[1].toUpperCase() : String.fromCharCode(65 + (idx % 26))
 }
 
-export default function Editor({ ficha, onVoltar, trilha }) {
+export default function Editor({ ficha, onVoltar, trilha, aluna }) {
+  const [previa, setPrevia] = useState(false)   // "Visualizar como aluna"
+  const [aberto, setAberto] = useState(null)    // dia de treino expandido (só um por vez; null = todos recolhidos)
   const [treinos, setTreinos] = useState([])
   const [biblioteca, setBiblioteca] = useState([])
   const [cats, setCats] = useState([])
@@ -622,11 +629,17 @@ export default function Editor({ ficha, onVoltar, trilha }) {
 
   async function novoTreino() {
     const nome = 'Treino ' + String.fromCharCode(65 + treinos.length)
-    const { error } = await supabase.from('treinos').insert({ ficha_id: ficha.id, nome, ordem: treinos.length })
-    if (error) setMsg(mensagemErro(error)); else carregar()
+    const { data, error } = await supabase.from('treinos').insert({ ficha_id: ficha.id, nome, ordem: treinos.length }).select('id').single()
+    if (error) setMsg(mensagemErro(error)); else { setAberto(data.id); carregar() }
   }
+  // Dias em sanfona: todos começam recolhidos e só um fica aberto por vez
+  const alternarDia = id => setAberto(a => (a === id ? null : id))
 
   if (gerenciar) return <Categorias onVoltar={() => { setGerenciar(false); carregarCats(); carregar() }} />
+  if (previa && aluna) {
+    return <PreviaAluna aluna={aluna} trilha={trilha} onFechar={() => { setPrevia(false); carregar() }}
+      aviso={ficha.ativa ? null : 'Esta ficha não está ativa: a aluna vê a ficha ativa dela, que é a que aparece abaixo.'} />
+  }
 
   return (
     <>
@@ -634,18 +647,20 @@ export default function Editor({ ficha, onVoltar, trilha }) {
         : <><Voltar onClick={onVoltar} rotulo="Fichas" /><h3>{ficha.nome}</h3></>}
       {legado && <p className="erro">Para usar tipos de série (aquecimento, backoff, dropset e outros), rode a migração da Etapa 7.1 no Supabase.</p>}
       {msg && <p className="erro">{msg}</p>}
+      {aluna && <div className="row editor-topo-acoes"><button className="btn sec sm" onClick={() => setPrevia(true)}><Icone nome="olho" tam={16} />Visualizar como aluna</button></div>}
       {!legado && <PainelVolume ficha treinos={treinos} cats={cats} titulo="Volume da ficha completa (todos os dias)" />}
       {treinos.length > 1 && (
         <div className="treino-nav" role="navigation" aria-label="Ir para o treino">
           {treinos.map((t, idx) => (
-            <button key={t.id} className="chip" onClick={() => { const el = document.getElementById(`treino-${t.id}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
+            <button key={t.id} className={'chip' + (aberto === t.id ? ' on' : '')} onClick={() => { setAberto(t.id); setTimeout(() => { const el = document.getElementById(`treino-${t.id}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 0) }}>
               {letraDoTreino(t, idx)} · {t.nome}
             </button>
           ))}
         </div>
       )}
       {treinos.map((t, idx) => (
-        <TreinoCard key={t.id} treino={t} letra={letraDoTreino(t, idx)} proximaOrdem={treinos.reduce((m, x) => Math.max(m, (x.ordem ?? 0) + 1), 0)} biblioteca={biblioteca} cats={legado ? [] : cats} catsTreino={catsTreino} onChange={carregar} onGerenciar={() => setGerenciar(true)} />
+        <TreinoCard key={t.id} treino={t} letra={letraDoTreino(t, idx)} proximaOrdem={treinos.reduce((m, x) => Math.max(m, (x.ordem ?? 0) + 1), 0)} biblioteca={biblioteca} cats={legado ? [] : cats} catsTreino={catsTreino} onChange={carregar} onGerenciar={() => setGerenciar(true)}
+          aberto={aberto === t.id} onAlternar={() => alternarDia(t.id)} />
       ))}
       <button className="btn sec" onClick={novoTreino}><Icone nome="mais" tam={18} />Novo treino</button>
     </>

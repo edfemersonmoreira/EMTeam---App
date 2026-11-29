@@ -19,8 +19,8 @@ export default function AlongAluna({ perfil, onVoltar }) {
 
   async function carregar() {
     const s = await supabase.from('sequencias_alongamento')
-      .select('id, nome, descricao, sequencia_alongamento_itens(id, ordem, orientacao, alongamento_id, alongamentos(nome, descricao, video_url))')
-      .eq('ativa', true).eq('modelo', false).order('criado_em')
+      .select('id, nome, descricao, sequencia_alongamento_itens(id, ordem, orientacao, alongamento_id, alongamentos(nome, descricao, video_url)), sequencia_alongamento_alunas!inner(aluna_id)')
+      .eq('ativa', true).eq('modelo', false).eq('sequencia_alongamento_alunas.aluna_id', perfil.id).order('criado_em')
     if (s.error) return setMsg(mensagemErro(s.error))
     setSeqs(s.data)
     const r = await supabase.from('alongamento_registros').select('sequencia_id, alongamento_id, concluido')

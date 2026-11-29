@@ -117,3 +117,9 @@
 .cat-padrao { display: block; margin-top: var(--e-2); }
 .cat-padrao .rot { display: block; margin-bottom: 2px; font-size: var(--t-xs); font-weight: 600; color: var(--txt2); }
 .cat-padrao textarea { margin: 0; font-size: var(--t-sm); }
+.editor-topo-acoes { margin: 0 0 var(--e-3); }
+.editor-topo-acoes .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Dias em sanfona: cabeçalho clicável; recolhido fica compacto */
+.treino-bloco .treino-cab { cursor: pointer; }
+.treino-bloco.fechado { margin: 12px 0; }
+.treino-bloco.fechado .treino-cab { border-bottom: 0; }

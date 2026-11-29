@@ -13,13 +13,15 @@ import Questionario from './Questionario'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
+import { proximoTreino, quandoTexto } from './agendaUtil'
 
 const ABREV = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const chaveDia = d => d.toLocaleDateString('sv-SE')
 const zerar = d => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const ordenados = t => [...t.treino_exercicios].sort((a, b) => a.ordem - b.ordem)
 
-export default function Aluna({ perfil }) {
+// visualizacao: o admin está vendo como esta aluna (nada é gravado; ver supabase.js e Executar)
+export default function Aluna({ perfil, visualizacao = false }) {
   const [tela, setTela] = useState('home')
   const [ficha, setFicha] = useState(undefined)
   const [treinos, setTreinos] = useState([])
@@ -32,6 +34,7 @@ export default function Aluna({ perfil }) {
   const [msg, setMsg] = useState('')
   const [seqN, setSeqN] = useState(0)
   const [aero, setAero] = useState({ presc: [], ativa: false })
+  const [feitosPorTreino, setFeitosPorTreino] = useState({})   // conclusões dos últimos dias, para o próximo treino
   const [feedback, setFeedback] = useState(null)   // resposta do questionário de atualização da ficha ativa (se houver)
 
   async function carregar() {
@@ -73,13 +76,22 @@ export default function Aluna({ perfil }) {
     })
     setFeitos(fd); setFeitosHoje(fh); setMes(n)
 
+    // Treinos concluídos nos últimos 8 dias: um treino já feito antes do dia programado não aparece como próximo
+    const recentes = await supabase.from('sessoes').select('treino_id, finalizada_em')
+      .eq('aluna_id', perfil.id).not('finalizada_em', 'is', null).not('treino_id', 'is', null)
+      .gte('finalizada_em', new Date(hoje0.getFullYear(), hoje0.getMonth(), hoje0.getDate() - 8).toISOString())
+    const fpt = {}
+    ;(recentes.data || []).forEach(x => { (fpt[x.treino_id] || (fpt[x.treino_id] = [])).push(x.finalizada_em) })
+    setFeitosPorTreino(fpt)
+
     const u = await supabase.from('sessoes').select('treino_id').eq('aluna_id', perfil.id)
       .not('finalizada_em', 'is', null).not('treino_id', 'is', null)
       .order('finalizada_em', { ascending: false }).limit(1).maybeSingle()
     setUltimoId(u.data ? u.data.treino_id : null)
 
     // Alongamentos e Flexibilidade: só mostra a seção se houver sequência prescrita
-    const sq = await supabase.from('sequencias_alongamento').select('id', { count: 'exact', head: true }).eq('ativa', true).eq('modelo', false)
+    const sq = await supabase.from('sequencias_alongamento').select('id, sequencia_alongamento_alunas!inner(aluna_id)', { count: 'exact', head: true })
+      .eq('ativa', true).eq('modelo', false).eq('sequencia_alongamento_alunas.aluna_id', perfil.id)
     setSeqN(sq.error ? 0 : (sq.count || 0))
 
     // Aeróbico: mostra a seção se houver prescrição ativa ou atividade em andamento
@@ -90,7 +102,7 @@ export default function Aluna({ perfil }) {
   useEffect(() => { carregar() }, [])
 
   if (exec) {
-    return <Executar treino={exec} perfil={perfil} onSair={() => { setExec(null); setEscolher(false); carregar() }} />
+    return <Executar treino={exec} perfil={perfil} visualizacao={visualizacao} onSair={() => { setExec(null); setEscolher(false); carregar() }} />
   }
   if (tela === 'aerobico') {
     return <main><AerobicoAluna perfil={perfil} onVoltar={() => { setTela('home'); carregar() }} /></main>
@@ -138,7 +150,32 @@ export default function Aluna({ perfil }) {
   } else if (ficha && treinos.length === 0) {
     bloco = <div className="bloco calmo"><h3>Sua ficha ainda não tem treinos</h3><p className="muted">Assim que o seu treinador montar, eles aparecem aqui.</p></div>
   } else if (ficha && !treinoHoje) {
-    bloco = <div className="bloco calmo"><h3>Hoje é dia de descanso</h3><p className="muted">Quer treinar mesmo assim? Toque em um dia da semana abaixo ou escolha um treino.</p></div>
+    // Dia de descanso: mostra o próximo treino programado (só informativo, sem botão de iniciar) e mantém o aviso de descanso
+    const prox = proximoTreino(treinos, hoje0, feitosPorTreino)
+    const exProx = prox ? ordenados(prox.treino) : []
+    bloco = (
+      <div className="bloco calmo dia-descanso">
+        {prox && (
+          <div className="proximo">
+            <div className="data topo-cat"><span>Próximo treino</span><CategoriaTreino categoria={prox.treino.categoria} /></div>
+            <h3>{prox.treino.nome}</h3>
+            <p className="prox-quando">Previsto para {quandoTexto(prox.data, prox.emDias)}.</p>
+            {exProx.length > 0 && (
+              <div className="previa">
+                {exProx.slice(0, 3).map(x => (
+                  <div key={x.id} className="linha-prev"><span>{x.exercicios ? x.exercicios.nome : ''}</span><strong>{x.series}×{x.repeticoes}</strong></div>
+                ))}
+                {exProx.length > 3 && <div className="data mais">e mais {exProx.length - 3} {exProx.length - 3 === 1 ? 'exercício' : 'exercícios'}</div>}
+              </div>
+            )}
+          </div>
+        )}
+        <div className={prox ? 'descanso-aviso' : ''}>
+          <h3>Hoje é dia de descanso</h3>
+          <p className="muted">{prox ? 'Aproveite para recuperar! ' : ''}Quer treinar mesmo assim? Toque em um dia da semana abaixo ou escolha um treino.</p>
+        </div>
+      </div>
+    )
   } else if (ficha && treinoHoje) {
     const ex = ordenados(treinoHoje)
     const resto = ex.length - 3

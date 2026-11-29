@@ -96,7 +96,7 @@ export default function Fichas({ aluna, onVoltar, trilha }) {
   const base = trilha ? [...trilha, { rotulo: aluna.nome }] : null
   const trilhaTreinos = base && [...base, { rotulo: 'Treinos', onClick: fecharTudo }]
 
-  if (editar) return <Editor ficha={editar} trilha={trilhaTreinos && [...trilhaTreinos, { rotulo: editar.nome }]} onVoltar={() => { setEditar(null); carregar() }} />
+  if (editar) return <Editor ficha={editar} aluna={aluna} trilha={trilhaTreinos && [...trilhaTreinos, { rotulo: editar.nome }]} onVoltar={() => { setEditar(null); carregar() }} />
 
   if (novo) return (
     <>
