@@ -23,11 +23,12 @@ function rotuloSituacao(s, fb) {
   }
 }
 
-export default function FeedbacksAdmin() {
+// alunaFixa: aberta dentro da página de uma aluna (aba Questionários): mostra só o histórico dela.
+export default function FeedbacksAdmin({ alunaFixa = null }) {
   const [dados, setDados] = useState(null)
   const [msg, setMsg] = useState('')
   const [filtro, setFiltro] = useState('todas')   // todas | pendentes | respondidas
-  const [aluna, setAluna] = useState(null)
+  const [aluna, setAluna] = useState(alunaFixa)
   const [fbSel, setFbSel] = useState(null)
   const { confirmar } = useDialogo()
 
@@ -66,7 +67,7 @@ export default function FeedbacksAdmin() {
     const r = fbSel.respostas || {}
     return (
       <>
-        <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => { setAluna(null); setFbSel(null) } }, { rotulo: aluna.nome, onClick: () => setFbSel(null) }, { rotulo: `${fmtDia(fbSel.periodo_inicio)} a ${fmtDia(fbSel.periodo_fim)}` }]}
+        <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => { if (!alunaFixa) setAluna(null); setFbSel(null) } }, { rotulo: aluna.nome, onClick: () => setFbSel(null) }, { rotulo: `${fmtDia(fbSel.periodo_inicio)} a ${fmtDia(fbSel.periodo_fim)}` }]}
           titulo={`Questionário de ${aluna.nome}`}
           subtitulo={`Período de ${fmtDia(fbSel.periodo_inicio)} a ${fmtDia(fbSel.periodo_fim)} · enviado em ${quando(fbSel.enviado_em)}${fbSel.corrigido_em ? ` · corrigido em ${quando(fbSel.corrigido_em)}` : ''}`} />
         <section className="card">
@@ -91,7 +92,7 @@ export default function FeedbacksAdmin() {
     const atual = linhas.find(l => l.al.id === aluna.id)
     return (
       <>
-        <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => setAluna(null) }, { rotulo: aluna.nome }]} titulo={aluna.nome}
+        <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => { if (!alunaFixa) setAluna(null) } }, { rotulo: aluna.nome }]} titulo={aluna.nome}
           subtitulo={atual ? `Período atual: ${atual.rot.texto}` : null} />
         {lista.length === 0 && <p className="muted">Nenhum questionário enviado ainda.</p>}
         <div className="fb-lista">

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { mensagemErro } from './erros'
 import Icone from './Icone'
+import { situacao as situacaoQuestionario, fmtDia } from './feedbackUtil'
 import './painel.css'
 import {
   agruparConcluidos, ehNovo, marcarVistos, lembretesFichas, resumoAlunas, rotuloQuando, primeiroNome, plural, fmtData, fichasSemValidade,
@@ -30,6 +31,39 @@ function Foto({ nome, url }) {
 }
 
 // Tela inicial do administrador: notificações e pendências reais + acesso rápido às áreas.
+// Busca rápida: digite o nome e abra a página da aluna (Enter abre a primeira). Atalho: "/".
+function BuscaAluna({ alunas, onAbrir, onNova }) {
+  const [t, setT] = useState('')
+  const campo = useRef(null)
+  useEffect(() => {
+    const f = e => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement?.tagName || '')) { e.preventDefault(); campo.current?.focus() } }
+    document.addEventListener('keydown', f)
+    return () => document.removeEventListener('keydown', f)
+  }, [])
+  const termo = t.trim().toLowerCase()
+  const achadas = termo ? alunas.filter(a => a.nome.toLowerCase().includes(termo)).slice(0, 6) : []
+  return (
+    <div className="painel-busca">
+      <label className="busca">
+        <Icone nome="busca" tam={18} />
+        <input ref={campo} type="search" placeholder="Buscar aluna ( / )" aria-label="Buscar aluna" value={t} onChange={e => setT(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && achadas[0]) onAbrir(achadas[0]); if (e.key === 'Escape') setT('') }} />
+      </label>
+      <button className="btn sm" onClick={onNova}><Icone nome="users" tam={18} />Todas as alunas</button>
+      {termo && (
+        <div className="painel-busca-res" role="listbox" aria-label="Alunas encontradas">
+          {achadas.length === 0 && <div className="muted">Nenhuma aluna com esse nome.</div>}
+          {achadas.map(a => (
+            <button key={a.id} type="button" role="option" aria-selected="false" onClick={() => onAbrir(a)}>
+              <Foto nome={a.nome} url={a.avatar_url} /><span className="grow">{a.nome}</span>{!a.ativa && <em className="muted">inativa</em>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Inicio({ perfil, irPara, abrirAluna }) {
   const [dados, setDados] = useState(null)
   const [erros, setErros] = useState([])
@@ -40,7 +74,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
     const desde = new Date(Date.now() - JANELA_CONCLUIDOS_DIAS * 86400000).toISOString()
     const [p, s, a, f, ex, m, al] = await Promise.all([
       supabase.from('profiles').select('id, nome, ativa, avatar_url').eq('papel', 'aluna').order('nome'),
-      supabase.from('sessoes').select('id, aluna_id, treino_nome, finalizada_em, cansaco')
+      supabase.from('sessoes').select('id, aluna_id, treino_nome, finalizada_em, cansaco, observacao')
         .not('finalizada_em', 'is', null).gte('finalizada_em', desde).order('finalizada_em', { ascending: false }).limit(200),
       supabase.from('aerobico_registros').select('id, aluna_id, modalidade, finalizada_em, duracao_seg, pse')
         .eq('status', 'finalizada').not('finalizada_em', 'is', null).gte('finalizada_em', desde).order('finalizada_em', { ascending: false }).limit(200),
@@ -49,6 +83,8 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
       supabase.from('modelos').select('id', { count: 'exact', head: true }),
       supabase.from('alongamentos').select('id, ativo'),
     ])
+    // Questionários: o que está aberto sem resposta (ou com correção liberada) e o que chegou nos últimos 7 dias
+    const fb = await supabase.from('feedbacks').select('id, aluna_id, ficha_id, enviado_em, corrigido_em, correcao_liberada')
     const falhas = []
     const ok = (r, rotulo) => { if (r.error) { falhas.push(`${rotulo}: ${mensagemErro(r.error)}`); return [] } return r.data || [] }
     const alunas = ok(p, 'alunas')
@@ -56,7 +92,21 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
     const exercicios = ok(ex, 'exercícios')
     const along = ok(al, 'alongamentos')
     setErros(falhas)
+    const fichasAtivas = f.error ? [] : (f.data || [])
+    const quest = []
+    if (!fb.error) {
+      const ativas = alunas.filter(x => x.ativa)
+      ativas.forEach(al => {
+        const ficha = fichasAtivas.find(x => x.aluna_id === al.id) || null
+        const resp = ficha ? (fb.data || []).find(x => x.ficha_id === ficha.id) || null : null
+        const st = situacaoQuestionario(ficha, resp)
+        const recente = resp && new Date(resp.corrigido_em || resp.enviado_em) > new Date(Date.now() - 7 * 864e5)
+        if (st.estado === 'aberto' || st.estado === 'correcao') quest.push({ aluna: al, tipo: 'pendente', st })
+        else if (st.estado === 'enviado' && recente) quest.push({ aluna: al, tipo: 'respondido', quando: resp.corrigido_em || resp.enviado_em })
+      })
+    }
     setDados({
+      quest, questOk: !fb.error,
       alunas,
       concluidos: agruparConcluidos(ok(s, 'treinos concluídos'), ok(a, 'aeróbicos concluídos'), nomes),
       lembretes: lembretesFichas(alunas, ok(f, 'fichas')),
@@ -78,7 +128,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
   }, [carregar])
 
   const marcar = chaves => { const n = marcarVistos(dados.concluidos, vistos, chaves); setVistos(n); gravarVistos(n) }
-  const abrir = item => { marcar([item.chave]); abrirAluna('evolucao', { id: item.alunaId, nome: item.nome }) }
+  const abrir = item => { marcar([item.chave]); const al = (dados.alunas || []).find(x => x.id === item.alunaId) || { id: item.alunaId, nome: item.nome }; abrirAluna(item.tipo === 'aerobico' ? 'aerobico' : 'cargas', al) }
 
   const hoje = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
   const novas = dados ? dados.concluidos.filter(i => ehNovo(i, vistos)).length : 0
@@ -100,28 +150,8 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
 
       {erros.length > 0 && <p className="erro">Não foi possível carregar tudo: {erros.join(' · ')}</p>}
 
-      <div className="painel-acessos">
-        <button className="atalho" onClick={() => irPara('alunas')}>
-          <span className="ico"><Icone nome="users" /></span>
-          <span><strong>Alunas</strong>
-            <small>{res ? `${res.ativas} ${res.ativas === 1 ? 'ativa' : 'ativas'} · ${res.inativas} ${res.inativas === 1 ? 'inativa' : 'inativas'}` : 'Carregando…'}</small></span>
-        </button>
-        <button className="atalho" onClick={() => irPara('exercicios')}>
-          <span className="ico"><Icone nome="dumbbell" /></span>
-          <span><strong>Exercícios</strong>
-            <small>{dados?.exercicios ? `${dados.exercicios.ativos} ativos de ${dados.exercicios.total}` : dados ? 'Biblioteca' : 'Carregando…'}</small></span>
-        </button>
-        <button className="atalho" onClick={() => irPara('modelos')}>
-          <span className="ico"><Icone nome="modelos" /></span>
-          <span><strong>Modelos de treino</strong>
-            <small>{dados?.modelos != null ? plural(dados.modelos, 'modelo salvo', 'modelos salvos') : dados ? 'Biblioteca' : 'Carregando…'}</small></span>
-        </button>
-        <button className="atalho" onClick={() => irPara('alongamentos')}>
-          <span className="ico"><Icone nome="alongar" /></span>
-          <span><strong>Alongamentos</strong>
-            <small>{dados?.along ? `${dados.along.ativos} ${dados.along.ativos === 1 ? 'ativo' : 'ativos'} de ${dados.along.total}` : dados ? 'Biblioteca e sequências' : 'Carregando…'}</small></span>
-        </button>
-      </div>
+      {/* Busca rápida de aluna ( / ) */}
+      {dados && <BuscaAluna alunas={dados.alunas} onAbrir={a => abrirAluna('treino', a)} onNova={() => irPara('alunas')} />}
 
       <div className="painel-colunas">
         <section className="painel-card" aria-labelledby="t-fichas">
@@ -153,9 +183,30 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
           ))}
           {dados && dados.lembretesOk && dados.semValidade > 0 && (
             <p className="muted pequeno painel-nota">
-              {plural(dados.semValidade, 'ficha ativa está sem validade definida e não gera lembrete', 'fichas ativas estão sem validade definida e não geram lembrete')}. Defina em Alunas › Treinos › Alterar validade.
+              {plural(dados.semValidade, 'ficha ativa está sem validade definida e não gera lembrete', 'fichas ativas estão sem validade definida e não geram lembrete')}. Defina na página da aluna › Fichas › Alterar validade.
             </p>
           )}
+        </section>
+
+        <section className="painel-card" aria-labelledby="t-quest">
+          <div className="painel-cab">
+            <h3 id="t-quest"><Icone nome="questionario" tam={18} /> Questionários</h3>
+            <button className="painel-link" onClick={() => irPara('questionarios')}>Ver todos</button>
+          </div>
+          <div className="muted pequeno">Pendentes e respondidos nos últimos 7 dias</div>
+          {!dados && <p className="painel-vazio">Carregando…</p>}
+          {dados && !dados.questOk && <p className="painel-vazio">Não foi possível carregar os questionários.</p>}
+          {dados && dados.questOk && dados.quest.length === 0 && <p className="painel-vazio">Nenhum questionário pendente ou recente.</p>}
+          {dados && dados.quest.map(q => (
+            <button key={q.aluna.id} className="notif lembrete" onClick={() => abrirAluna('questionarios', q.aluna)}>
+              <Foto nome={q.aluna.nome} url={q.aluna.avatar_url} />
+              <span className="notif-txt">
+                <span className="notif-t"><strong>{q.aluna.nome}</strong></span>
+                <span className="notif-d">{q.tipo === 'respondido' ? `Respondeu em ${new Date(q.quando).toLocaleDateString('pt-BR')}` : q.st.estado === 'correcao' ? 'Correção liberada' : q.st.atrasado ? `Período terminou em ${fmtDia(q.st.periodo.fim)}` : `Aberto até ${fmtDia(q.st.periodo.fim)}`}</span>
+              </span>
+              <span className="notif-q"><em className={'pilula ' + (q.tipo === 'respondido' ? '' : 'vence')}>{q.tipo === 'respondido' ? 'Respondido' : 'Pendente'}</em></span>
+            </button>
+          ))}
         </section>
 
         <section className="bloco painel-notif" aria-labelledby="t-concl">
@@ -175,7 +226,8 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
                 <span className="notif-txt">
                   <span className="notif-t"><strong>{primeiroNome(i.nome)}</strong>{' '}
                     {i.tipo === 'aerobico' ? 'concluiu o aeróbico' : i.n > 1 ? `concluiu ${i.n} treinos` : 'concluiu o treino'}</span>
-                  <span className="notif-d">{i.detalhes.join(' · ')}</span>
+                  <span className="notif-d">{i.detalhes.join(' · ')}{i.cansaco ? ` · cansaço ${i.cansaco}/5` : ''}</span>
+                  {i.observacoes && i.observacoes.map((o, k) => <span key={k} className="notif-obs"><Icone nome="conversa" tam={14} />"{o}"</span>)}
                 </span>
                 <span className="notif-q">{novo && <em className="pilula">Novo</em>}{rotuloQuando(i.quando)}</span>
               </button>

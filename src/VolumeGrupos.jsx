@@ -47,13 +47,22 @@ export function GruposPrescricao({ doLivro, principal, secundarios, nome, salvar
 }
 
 // Painel compacto com o volume do dia: séries principais por grupamento principal, secundários à parte.
-export function PainelVolume({ itens, cats, titulo = 'Séries principais por grupamento', ficha = false, treinos }) {
+// Frase curta para a faixa recolhida do celular: "Quadríceps 7 · Glúteos 3" (os três maiores)
+export function resumoVolume(itens, cats) {
+  const principalIds = new Set((cats || []).filter(c => c.principal).map(c => c.id))
+  const V = volumePorGrupo(itens, principalIds)
+  if (!V.grupos.length) return V.total ? `${V.total} séries sem grupamento principal` : 'Sem séries principais'
+  return V.grupos.slice(0, 3).map(g => `${g.grupo} ${g.series}`).join(' · ') + (V.grupos.length > 3 ? ' · …' : '')
+}
+
+// estatico: fica no lugar (coluna lateral do editor), sem flutuar por cima dos exercícios
+export function PainelVolume({ itens, cats, titulo = 'Séries principais por grupamento', ficha = false, treinos, estatico = false }) {
   const principalIds = new Set((cats || []).filter(c => c.principal).map(c => c.id))
   const V = ficha ? volumeDaFicha(treinos, principalIds) : volumePorGrupo(itens, principalIds)
   if (!ficha && (!itens || itens.length === 0)) return null
-  if (ficha && V.total === 0) return null
+  if (ficha && V.total === 0 && !estatico) return null
   return (
-    <section className={'painel-volume' + (ficha ? ' pv-ficha' : '')} aria-label={ficha ? 'Volume por grupamento da ficha completa' : 'Volume por grupamento neste treino'}>
+    <section className={'painel-volume' + (ficha ? ' pv-ficha' : '') + (estatico ? ' pv-estatico' : '')} aria-label={ficha ? 'Volume por grupamento da ficha completa' : 'Volume por grupamento neste treino'}>
       <div className="pv-cab">
         <strong>{titulo}</strong>
         <span className="muted pequeno">{V.total} no total</span>

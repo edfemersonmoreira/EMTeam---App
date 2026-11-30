@@ -308,7 +308,10 @@ function Listas({ modelo, onAbrir }) {
       </div>
       {msg && <p className="erro">{msg}</p>}
       {ok && <p className="ok">{ok}</p>}
-      {lista.length === 0 && !msg && <p className="lista-vazia">{modelo ? 'Nenhum modelo salvo ainda.' : 'Nenhuma sequência ainda.'}</p>}
+      {lista.length === 0 && !msg && (
+        <div className="vazio-acao"><p className="muted">{modelo ? 'Nenhum modelo salvo ainda.' : 'Nenhuma sequência ainda.'}</p>
+          <button className="btn sm" onClick={nova}><Icone nome="mais" tam={18} />{modelo ? 'Criar o primeiro modelo' : 'Criar a primeira sequência'}</button></div>
+      )}
       <div className="grade-cartoes">
       {lista.map(s => {
         const n = s.sequencia_alongamento_itens.length, a = s.sequencia_alongamento_alunas.length

@@ -1,0 +1,38 @@
+/* Página única da aluna (admin) */
+.pag-aluna { display: flex; flex-direction: column; gap: var(--e-3); }
+.pa-cab { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3) var(--e-4); }
+.pa-foto { width: 56px; height: 56px; flex: none; border-radius: 50%; display: grid; place-items: center; object-fit: cover; background: var(--card); border: 2px solid var(--verde2); font-weight: 800; font-size: var(--t-lg); }
+.pa-id { flex: 1 1 260px; min-width: 0; }
+.pa-id h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: var(--t-2xl); font-weight: 800; }
+.pa-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; font-size: var(--t-sm); }
+.pa-acoes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+.pa-acoes .btn { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; text-decoration: none; }
+.pa-curto { display: none; }
+@media (max-width: 599px) { .pa-longo { display: none; } .pa-curto { display: inline; } }
+.pa-retorno { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; font: inherit; color: var(--txt); cursor: pointer; border-radius: var(--r-card); border: 1px solid rgb(var(--acento-rgb) / .45); background: rgb(var(--acento-rgb) / .08); }
+.pa-retorno svg { color: var(--verde2); margin-top: 2px; flex: none; }
+.pa-retorno .grow { font-size: var(--t-sm); }
+.pa-obs { display: block; margin-top: 4px; font-size: var(--t-md); font-style: italic; }
+.pa-abas { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--borda); scrollbar-width: none; }
+.pa-abas::-webkit-scrollbar { display: none; }
+.pa-abas button { flex: none; min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--txt2); font: inherit; font-weight: 700; font-size: var(--t-md); cursor: pointer; box-shadow: inset 0 -2px 0 transparent; }
+.pa-abas button:hover { color: var(--txt); }
+.pa-abas button.on { color: var(--verde2); box-shadow: inset 0 -2px 0 var(--verde2); }
+.pa-conteudo { min-width: 0; }
+.pa-ficha-linha { margin: 0 0 var(--e-3); }
+.pa-ficha-linha .link-texto { display: inline; padding: 0; min-height: 0; font-size: inherit; }
+.pa-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--e-3); align-items: start; }
+.pa-dados .card { margin: 0; }
+.pa-dados h3 { margin: 0 0 6px; }
+/* Cabeçalho compacto das telas que viram abas */
+.cab-pagina.compacto { margin-bottom: var(--e-3); gap: var(--e-2); }
+.cab-pagina.compacto h3 { margin: 0; font-size: var(--t-lg); font-weight: 800; }
+/* Biblioteca e Configurações */
+.pag-titulo { margin: 0; font-size: var(--t-2xl); font-weight: 800; }
+.pag-sub { margin: 4px 0 0; }
+.cfg-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cfg-ico { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: rgb(var(--acento-rgb) / .12); color: var(--verde2); }
+.cfg-novo { display: flex; flex-direction: column; gap: 8px; }
+.cfg-novo .btn { display: inline-flex; align-items: center; gap: 6px; }
+.cfg-grupos { display: flex; flex-wrap: wrap; gap: 6px; }
+.cfg-valor { font-size: var(--t-lg); font-weight: 800; margin: 4px 0 6px; overflow-wrap: anywhere; }

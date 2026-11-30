@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase, idVisualizacao, ativarVisualizacao } from './supabase'
-import PreviaAluna from './PreviaAluna'
-import Exercicios from './Exercicios'
+import AlunaPagina from './AlunaPagina'
+import Biblioteca from './Biblioteca'
+import Configuracoes from './Configuracoes'
+import { situacao as situacaoQuestionario } from './feedbackUtil'
 import Alunas from './Alunas'
-import Fichas from './Fichas'
-import Historico from './Historico'
 import FeedbacksAdmin from './FeedbacksAdmin'
-import Alongamentos from './Alongamentos'
-import AerobicoAdmin from './AerobicoAdmin'
-import Modelos from './Modelos'
 import Inicio from './Inicio'
 import Aluna from './Aluna'
 import Senha from './Senha'
@@ -87,10 +84,9 @@ export default function App() {
   const [session, setSession] = useState(undefined)
   const [perfil, setPerfil] = useState(null)
   const [aba, setAba] = useState('inicio')
-  const [alunaSel, setAlunaSel] = useState(null)
-  const [evolSel, setEvolSel] = useState(null)
-  const [aeroSel, setAeroSel] = useState(null)
-  const [visSel, setVisSel] = useState(null)   // aluna aberta em "Visualizar como aluna"
+  const [alunaPag, setAlunaPag] = useState(null)   // { aluna, aba }: página da aluna aberta
+  const [bibAba, setBibAba] = useState('exercicios')
+  const [pendQuest, setPendQuest] = useState(0)    // questionários abertos sem resposta (número no menu)
   const [senhaAberta, setSenhaAberta] = useState(false)
   const [deInicio, setDeInicio] = useState(false)   // aluna/ficha aberta a partir de uma notificação: "Voltar" retorna ao Início
   const [aviso, setAviso] = useState('')
@@ -122,6 +118,27 @@ export default function App() {
     return () => { vivo = false }
   }, [session, tentativa])
 
+  // Número de questionários pendentes no menu do admin (abertos ou com correção liberada). Atualiza ao trocar de área.
+  useEffect(() => {
+    if (!perfil || perfil.papel !== 'admin' || idVisualizacao) return
+    let vivo = true
+    ;(async () => {
+      const [f, fb, p] = await Promise.all([
+        supabase.from('fichas').select('id, aluna_id, criado_em, validade_em').eq('ativa', true),
+        supabase.from('feedbacks').select('ficha_id, correcao_liberada'),
+        supabase.from('profiles').select('id').eq('papel', 'aluna').eq('ativa', true),
+      ])
+      if (!vivo || f.error || fb.error || p.error) return
+      const ativas = new Set((p.data || []).map(x => x.id))
+      const n = (f.data || []).filter(ficha => ativas.has(ficha.aluna_id)).filter(ficha => {
+        const e = situacaoQuestionario(ficha, (fb.data || []).find(x => x.ficha_id === ficha.id) || null).estado
+        return e === 'aberto' || e === 'correcao'
+      }).length
+      setPendQuest(n)
+    })()
+    return () => { vivo = false }
+  }, [perfil, aba])
+
   if (session === undefined) return <p className="center">Carregando…</p>
   if (!session) return <Login aviso={aviso} />
   if (!perfil && erroPerfil) {
@@ -137,13 +154,18 @@ export default function App() {
 
   const admin = perfil.papel === 'admin'
   if (admin && idVisualizacao) return <VisualizacaoAluna alunaId={idVisualizacao} />
-  const irPara = a => { setAba(a); setAlunaSel(null); setEvolSel(null); setAeroSel(null); setVisSel(null); setDeInicio(false) }
-  // Abre a ficha ou a evolução de uma aluna direto de uma notificação do Início
-  const abrirAluna = (tipo, aluna) => {
-    setAba('alunas'); setAlunaSel(null); setEvolSel(null); setAeroSel(null); setDeInicio(true)
-    if (tipo === 'fichas') setAlunaSel(aluna); else setEvolSel(aluna)
+  // Áreas antigas da biblioteca continuam funcionando como atalhos
+  const BIB = ['exercicios', 'modelos', 'alongamentos']
+  const irPara = a => {
+    if (BIB.includes(a)) { setBibAba(a); a = 'biblioteca' }
+    setAba(a); setAlunaPag(null); setDeInicio(false)
   }
-  const voltar = limpar => () => { limpar(); if (deInicio) { setAba('inicio'); setDeInicio(false) } }
+  // Abre a página da aluna numa aba (tipos antigos: 'fichas' = treino atual, 'evolucao' = cargas)
+  const MAPA_ABA = { fichas: 'treino', evolucao: 'cargas' }
+  const abrirAluna = (tipo, aluna, deOnde = 'inicio') => {
+    setAba('alunas'); setDeInicio(deOnde === 'inicio')
+    setAlunaPag({ aluna, aba: MAPA_ABA[tipo] || tipo || 'treino' })
+  }
   // Trilha das páginas de uma aluna: começa em Alunas (e em Início, quando aberta por uma notificação)
   const trilhaAluna = [
     ...(deInicio ? [{ rotulo: 'Início', onClick: () => irPara('inicio') }] : []),
@@ -159,20 +181,16 @@ export default function App() {
     const tela = senhaAberta ? <main className="wide"><Senha onFechar={() => setSenhaAberta(false)} /></main>
       : aba === 'inicio' ? <Inicio perfil={perfil} irPara={irPara} abrirAluna={abrirAluna} /> : (
         <main className="wide">
-          {aba === 'alongamentos' ? <Alongamentos />
-            : aba === 'questionarios' ? <FeedbacksAdmin />
-            : aba === 'modelos' ? <Modelos />
-            : aba === 'exercicios' ? <Exercicios />
-            : visSel ? <PreviaAluna aluna={visSel} trilha={[...trilhaAluna, { rotulo: visSel.nome }]} onFechar={() => setVisSel(null)} />
-            : aeroSel ? <AerobicoAdmin aluna={aeroSel} trilha={trilhaAluna} onVoltar={() => setAeroSel(null)} />
-            : alunaSel ? <Fichas aluna={alunaSel} trilha={trilhaAluna} onVoltar={voltar(() => setAlunaSel(null))} />
-            : evolSel ? <Historico alunaId={evolSel.id} titulo={`Cargas de ${evolSel.nome}`} trilha={[...trilhaAluna, { rotulo: evolSel.nome }]} onVoltar={voltar(() => setEvolSel(null))} />
-            : <Alunas onFichas={setAlunaSel} onEvolucao={setEvolSel} onAerobico={setAeroSel} onVisualizar={setVisSel} />}
+          {aba === 'questionarios' ? <FeedbacksAdmin />
+            : aba === 'biblioteca' ? <Biblioteca aba={bibAba} onAba={setBibAba} />
+            : aba === 'configuracoes' ? <Configuracoes />
+            : alunaPag ? <AlunaPagina key={alunaPag.aluna.id + alunaPag.aba} aluna={alunaPag.aluna} abaInicial={alunaPag.aba} trilhaBase={trilhaAluna} />
+            : <Alunas onAbrir={(a, ab) => abrirAluna(ab || 'treino', a, 'alunas')} />}
         </main>
       )
     conteudo = (
       <div className="admin-corpo">
-        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} />
+        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} contagens={{ questionarios: pendQuest }} />
         <div className="admin-conteudo">{tela}</div>
       </div>
     )

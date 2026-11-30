@@ -13,11 +13,11 @@ import { VALIDADE_PADRAO_SEMANAS, dataValidade, vencimentoDaFicha, diasParaVence
 const faltaColuna = e => e && (e.code === '42703' || e.code === 'PGRST204' || /validade_em/i.test(e.message || ''))
 const vencTxt = semanas => fmtData(new Date(dataValidade(semanas) + 'T00:00:00'))
 
-export default function Fichas({ aluna, onVoltar, trilha }) {
+export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }) {
   const [fichas, setFichas] = useState([])
   const [alunas, setAlunas] = useState([])
   const [editar, setEditar] = useState(null)
-  const [novo, setNovo] = useState(null)
+  const [novo, setNovo] = useState(criarAoAbrir ? { nome: '', objetivo: '', semanas: VALIDADE_PADRAO_SEMANAS } : null)
   const [dup, setDup] = useState(null)
   const [destino, setDestino] = useState(aluna.id)
   const [msg, setMsg] = useState('')
@@ -156,7 +156,10 @@ export default function Fichas({ aluna, onVoltar, trilha }) {
       })()}
       {msg && <p className="erro">{msg}</p>}
       {ok && <p className="ok">{ok}</p>}
-      {fichas.length === 0 && <p className="muted">Nenhuma ficha ainda.</p>}
+      {fichas.length === 0 && (
+        <div className="vazio-acao"><p className="muted">Nenhuma ficha ainda.</p>
+          <button className="btn sm" onClick={() => setNovo({ nome: '', objetivo: '', semanas: VALIDADE_PADRAO_SEMANAS })}><Icone nome="mais" tam={18} />Criar a primeira ficha</button></div>
+      )}
       {fichas.map(f => (
         <div key={f.id} className={'card' + (f.arquivada_em ? ' off' : '')}>
           <div className="topo">

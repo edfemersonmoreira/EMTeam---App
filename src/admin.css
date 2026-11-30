@@ -4,9 +4,24 @@
 /* ----- Largura e respiro: todas as telas do admin na mesma coluna de até 1180 px ----- */
 .app-admin main.wide, .app-admin main.painel { max-width: 1180px; margin: 0 auto; padding: var(--e-5) var(--e-4) var(--e-8); }
 
-/* ----- Menu: abas no celular (base em styles.css) ----- */
-.nav-admin button { flex: 1 0 auto; white-space: nowrap; }
-@media (max-width: 440px) { .nav-admin button svg { display: none; } .nav-admin button { font-size: var(--t-md); padding: 0 var(--e-3); } }
+/* ----- Menu no celular: barra fixa na parte de baixo, todas as áreas a um toque ----- */
+.nav-ico { position: relative; display: inline-flex; }
+.nav-num { position: absolute; top: -6px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; background: var(--verde); color: var(--sobre-verde); font-style: normal; font-size: 11px; font-weight: 800; line-height: 1; }
+.nav-rot-curto { display: none; }
+@media (max-width: 959px) {
+  .nav-admin {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); overflow: visible;
+    background: var(--bg); border-top: 1px solid var(--borda); border-bottom: 0;
+  }
+  .nav-admin button { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 2px; border: 0; border-radius: var(--r-sm); font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .nav-admin button.on { background: transparent; color: var(--verde2); box-shadow: none; }
+  .nav-admin button.on .nav-ico { color: var(--verde2); }
+  .nav-rot { display: none; }
+  .nav-rot-curto { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; letter-spacing: -0.01em; }
+  .admin-conteudo { padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+  .editor-faixa { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+}
 
 /* ----- Computador: barra lateral fixa ao lado do conteúdo ----- */
 @media (min-width: 960px) {

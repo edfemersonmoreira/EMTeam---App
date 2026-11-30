@@ -43,8 +43,15 @@ export function agruparConcluidos(sessoes, aero, nomes) {
     if (detalhe && !g.detalhes.includes(detalhe)) g.detalhes.push(detalhe)
     g.n = (g.n || 0) + 1
     mapa.set(chave, g)
+    return g
   }
-  ;(sessoes || []).forEach(s => juntar('treino', s, s.treino_nome))
+  // Treinos: guarda o maior cansaço informado no dia e as observações para o treinador
+  ;(sessoes || []).forEach(s => {
+    const g = juntar('treino', s, s.treino_nome)
+    if (!g) return
+    if (s.cansaco) g.cansaco = Math.max(g.cansaco || 0, s.cansaco)
+    if (s.observacao && s.observacao.trim()) (g.observacoes || (g.observacoes = [])).push(s.observacao.trim())
+  })
   ;(aero || []).forEach(r => {
     const partes = [r.modalidade, fmtDuracaoMin(r.duracao_seg), r.pse != null ? `PSE ${r.pse}` : null].filter(Boolean)
     juntar('aerobico', r, partes.join(' · '))

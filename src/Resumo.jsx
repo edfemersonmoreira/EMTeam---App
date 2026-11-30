@@ -108,7 +108,7 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
   useEffect(() => {
     let vivo = true
     ;(async () => {
-      const s = await supabase.from('sessoes').select('id, aluna_id, treino_id, treino_nome, iniciada_em, finalizada_em').eq('id', sessaoId).single()
+      const s = await supabase.from('sessoes').select('id, aluna_id, treino_id, treino_nome, iniciada_em, finalizada_em, cansaco, observacao').eq('id', sessaoId).single()
       if (s.error) return vivo && setMsg(mensagemErro(s.error))
       const r = await supabase.from('registros_principais').select('exercicio_id, carga_kg, repeticoes, concluida').eq('sessao_id', sessaoId)
       if (r.error) return vivo && setMsg(mensagemErro(r.error))
@@ -182,6 +182,15 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
       </p>
 
       {destaques.length > 0 && <Destaque lista={destaques} />}
+
+      {/* Consulta do admin: o que a aluna informou ao finalizar */}
+      {detalhes && (sessao.cansaco || sessao.observacao) && (
+        <section className="retorno-aluna" aria-label="Retorno da aluna">
+          <strong>Retorno da aluna</strong>
+          {sessao.cansaco ? <span className="ra-cansaco">Cansaço {sessao.cansaco} de 5</span> : null}
+          {sessao.observacao && <p>"{sessao.observacao}"</p>}
+        </section>
+      )}
 
       {R.series === 0 ? (
         <div className="bloco calmo resumo-vazio">

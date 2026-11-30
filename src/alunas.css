@@ -57,3 +57,22 @@
 .acesso-pronto textarea { font-size: var(--t-sm); line-height: 1.45; }
 .acesso-pronto .btn { display: inline-flex; align-items: center; gap: 8px; }
 .campo-ler { padding: 10px 12px; border: 1px dashed var(--borda2); border-radius: var(--r-ctl); color: var(--txt); background: transparent; overflow-wrap: anywhere; }
+
+/* Lista compacta de alunas: linha clicável + menu */
+.alunas-linhas { display: flex; flex-direction: column; gap: 6px; }
+.aluna-linha { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; background: var(--card); border: 1px solid var(--borda); border-radius: var(--r-card); transition: border-color .16s ease; }
+.aluna-linha:hover { border-color: var(--borda2); }
+.aluna-linha.off { opacity: .7; }
+.aluna-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 6px 8px; border: 0; background: transparent; color: var(--txt); font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm); }
+.aluna-abrir:focus-visible { outline: 2px solid var(--verde2); outline-offset: 2px; }
+.aluna-abrir .avatar { width: 44px; height: 44px; flex: none; }
+.aluna-abrir .aluna-dados { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.aluna-abrir .aluna-nome { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aluna-abrir .muted { font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aluna-abrir > svg { color: var(--txt2); flex: none; }
+.aluna-linha .aluna-confirma { flex: 1; padding: 10px; }
+@media (max-width: 640px) {
+  .aluna-abrir { flex-wrap: wrap; }
+  .aluna-abrir .aluna-situacao { order: 3; width: 100%; padding-left: 56px; }
+  .aluna-abrir > svg { display: none; }
+}

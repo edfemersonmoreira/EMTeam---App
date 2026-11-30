@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { mensagemErro } from './erros'
 import Icone from './Icone'
@@ -12,7 +12,8 @@ import './alunas.css'
 
 const iniciais = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
 
-export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar }) {
+// onAbrir(aluna, aba): abre a página da aluna (aba: treino, fichas, cargas, aerobico, questionarios, dados, visualizar, acesso)
+export default function Alunas({ onAbrir }) {
   const [lista, setLista] = useState([])
   const [edit, setEdit] = useState(null)
   const [nova, setNova] = useState(null)
@@ -42,6 +43,13 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
     setEmails(em.error ? {} : Object.fromEntries((em.data || []).map(x => [x.id, x.email])))
   }
   useEffect(() => { carregar() }, [])
+  // Atalho: "/" vai para a busca
+  const campoBusca = useRef(null)
+  useEffect(() => {
+    const f = e => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement?.tagName || '')) { e.preventDefault(); campoBusca.current?.focus() } }
+    document.addEventListener('keydown', f)
+    return () => document.removeEventListener('keydown', f)
+  }, [])
 
   async function criar(e) {
     e.preventDefault()
@@ -162,7 +170,8 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
         <div className="ferramentas">
           <label className="busca">
             <Icone nome="busca" tam={18} />
-            <input type="search" placeholder="Buscar por nome ou telefone" aria-label="Buscar aluna" value={busca} onChange={e => setBusca(e.target.value)} />
+            <input ref={campoBusca} type="search" placeholder="Buscar por nome ou telefone ( / )" aria-label="Buscar aluna" value={busca} onChange={e => setBusca(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && filtrada.length === 1) onAbrir(filtrada[0], 'treino') }} />
           </label>
           <div className="faixa-chips" role="group" aria-label="Filtrar alunas">
             {filtros.map(([id, rot, n]) => (
@@ -174,23 +183,13 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
       {msg && <p className="erro">{msg}</p>}
       {ok && <p className="ok">{ok}</p>}
       {lista.length > 0 && filtrada.length === 0 && <p className="lista-vazia">Nenhuma aluna encontrada com esse filtro.</p>}
+      {/* Lista compacta: um toque na linha abre a página da aluna; as demais ações ficam no menu */}
+      <div className="alunas-linhas">
       {filtrada.map(a => {
         const sit = situacao(a)
-        const detalhes = [a.telefone, a.ultimo ? 'Último treino em ' + new Date(a.ultimo).toLocaleDateString('pt-BR') : 'Ainda não treinou', a.total ? plural(a.total, 'treino', 'treinos') : null].filter(Boolean)
+        const detalhes = [a.ultimo ? 'Último treino em ' + new Date(a.ultimo).toLocaleDateString('pt-BR') : 'Ainda não treinou', a.total ? plural(a.total, 'treino', 'treinos') : null, a.telefone].filter(Boolean)
         return (
-          <article key={a.id} className={'aluna-card' + (a.ativa ? '' : ' off')} aria-label={a.nome}>
-            <div className="aluna-id">
-              <span className="avatar sem-acao">{a.avatar_url ? <img src={a.avatar_url} alt="" /> : iniciais(a.nome)}</span>
-              <div className="aluna-dados">
-                <div className="aluna-nome">
-                  <strong>{a.nome}</strong>
-                  {!a.ativa && <Etiqueta>Inativa</Etiqueta>}
-                </div>
-                <div className="muted">{detalhes.join(' · ')}</div>
-              </div>
-            </div>
-            <div className="aluna-situacao">{sit && <Etiqueta tipo={sit.tipo}>{sit.txt}</Etiqueta>}</div>
-
+          <article key={a.id} className={'aluna-linha' + (a.ativa ? '' : ' off')} aria-label={a.nome}>
             {confirmar === a.id ? (
               <div className="aluna-confirma" role="alertdialog" aria-label={`Desativar ${a.nome}`}>
                 <p><strong>Desativar {a.nome}?</strong> Ela perde o acesso ao app. O cadastro, as fichas e o histórico continuam guardados, e você pode reativá-la quando quiser.</p>
@@ -200,23 +199,34 @@ export default function Alunas({ onFichas, onEvolucao, onAerobico, onVisualizar 
                 </div>
               </div>
             ) : (
-              <div className="aluna-acoes">
-                <button className="acao principal" onClick={() => onFichas(a)} aria-label={`Treinos e fichas de ${a.nome}`}><Icone nome="dumbbell" tam={18} />Treinos</button>
-                <button className="acao" onClick={() => onEvolucao(a)} aria-label={`Cargas e evolução de ${a.nome}`}><Icone nome="grafico" tam={18} />Cargas</button>
-                <button className="acao" onClick={() => onAerobico(a)} aria-label={`Aeróbico de ${a.nome}`}><Icone nome="coracao" tam={18} />Aeróbico</button>
+              <>
+                <button type="button" className="aluna-abrir" onClick={() => onAbrir(a, 'treino')} aria-label={`Abrir ${a.nome}`}>
+                  <span className="avatar sem-acao">{a.avatar_url ? <img src={a.avatar_url} alt="" /> : iniciais(a.nome)}</span>
+                  <span className="aluna-dados">
+                    <span className="aluna-nome"><strong>{a.nome}</strong>{!a.ativa && <Etiqueta>Inativa</Etiqueta>}</span>
+                    <span className="muted">{detalhes.join(' · ')}</span>
+                  </span>
+                  <span className="aluna-situacao">{sit && <Etiqueta tipo={sit.tipo}>{sit.txt}</Etiqueta>}</span>
+                  <Icone nome="chevron" tam={16} />
+                </button>
                 <Menu rotulo={`Mais ações para ${a.nome}`} itens={[
-                  { rotulo: 'Visualizar como aluna', onClick: () => onVisualizar(a), oculto: !onVisualizar },
+                  { rotulo: 'Treino atual', onClick: () => onAbrir(a, 'treino') },
+                  { rotulo: 'Cargas e treinos realizados', onClick: () => onAbrir(a, 'cargas') },
+                  { rotulo: 'Aeróbico', onClick: () => onAbrir(a, 'aerobico') },
+                  { rotulo: 'Questionários', onClick: () => onAbrir(a, 'questionarios') },
+                  { rotulo: 'Visualizar como aluna', onClick: () => onAbrir(a, 'visualizar') },
                   { rotulo: 'Enviar acesso', onClick: () => setAcesso({ aluna: a }) },
-                  { rotulo: 'Editar dados', onClick: () => setEdit(a) },
+                  { rotulo: 'Editar dados', onClick: () => onAbrir(a, 'dados') },
                   a.ativa
                     ? { rotulo: 'Desativar aluna', onClick: () => setConfirmar(a.id), perigo: true }
                     : { rotulo: 'Reativar aluna', onClick: () => alternar(a) },
                 ]} />
-              </div>
+              </>
             )}
           </article>
         )
       })}
+      </div>
     </div>
   )
 }

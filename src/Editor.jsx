@@ -7,7 +7,7 @@ import Menu from './Menu'
 import Voltar from './Voltar'
 import { CabecalhoPagina } from './Cabecalho'
 import CampoOrientacoes from './Orientacoes'
-import { GruposPrescricao, PainelVolume } from './VolumeGrupos'
+import { GruposPrescricao, PainelVolume, resumoVolume } from './VolumeGrupos'
 import Etiqueta from './Etiqueta'
 import { unidades, moverUnidade, podeFazerBiset, novoGrupo } from './bisetUtil'
 import { useDialogo } from './Dialogo'
@@ -139,7 +139,7 @@ export function Bloco({ b, i, total, cats, onSalvar, onMove, onRemove, onErro, o
 }
 
 // Exercício dentro do treino: vários tipos de série (blocos) + observação geral
-function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando, novo = false }) {
+function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando, novo = false, alca = null }) {
   // Recolher/expandir: o conteúdo só fica escondido (não sai da tela), então nada do que foi digitado se perde.
   // Começa recolhido; um exercício que acabou de ser incluído já abre, pronto para editar.
   const [aberto, setAberto] = useState(novo)
@@ -229,6 +229,7 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
           aria-label={aberto ? `Recolher ${nome}` : `Expandir ${nome}`} title={aberto ? 'Recolher' : 'Expandir'}>
           <Icone nome="chevron" tam={16} />
         </button>
+        {alca}
         <span className="ex-rotulo" title={`Exercício ${i + 1} deste treino`}>{rotulo}</span>
         <strong className="item-nome">{it.exercicios?.nome}</strong>
         <div className="item-acoes">
@@ -292,6 +293,11 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
   const iniciais = useRef(null)
   if (iniciais.current === null) iniciais.current = new Set((treino.treino_exercicios || []).map(x => x.id))
   const [busca, setBusca] = useState('')
+  const [buscaAberta, setBuscaAberta] = useState(false)
+  const [incluindo, setIncluindo] = useState(false)
+  const campoBusca = useRef(null)
+  const [arrastando, setArrastando] = useState(null)   // índice da unidade (exercício ou bi-set) sendo arrastada
+  const [alvo, setAlvo] = useState(null)
   const [texto, setTexto] = useState('')
   const [previa, setPrevia] = useState(null)
   const [modelos, setModelos] = useState([])
@@ -301,6 +307,41 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
   const salvoNome = useSalvamento()
 
   // Insere exercícios no fim do treino, cada um com seus tipos de série (padrão: um bloco Principal). Se algo falhar, desfaz o que foi copiado.
+  // Inclusão contínua: a busca fica aberta depois de incluir, para colocar vários exercícios seguidos.
+  // Enter inclui o primeiro resultado.
+  async function incluir(ex) {
+    if (incluindo) return
+    setIncluindo(true)
+    const erro = await inserirExercicios(treino.id, items.length, [{ exercicio_id: ex.id, series: 3, repeticoes: '10', descanso_seg: 60, observacao: null }], cats)
+    setIncluindo(false)
+    if (erro) return setMsg(mensagemErro(erro))
+    setMsg(''); setOk(`${ex.nome} incluído.`); setBusca(''); onChange()
+    if (campoBusca.current) campoBusca.current.focus()
+  }
+
+  // Arrastar para reordenar (computador): a unidade inteira se move, então um bi-set nunca se separa.
+  async function soltar(de, para) {
+    setArrastando(null); setAlvo(null)
+    if (de === null || de === para) return
+    const us = unidades(items)
+    const arr = [...us]
+    const [u] = arr.splice(de, 1)
+    arr.splice(para, 0, u)
+    await salvarOrdem(arr.flatMap(x => x.itens))
+    onChange()
+  }
+  const arrastavel = k => ({
+    draggable: arrastando === k,
+    onDragStart: e => { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(k)) } catch (_) { /* navegadores antigos */ } },
+    onDragOver: e => { if (arrastando !== null) { e.preventDefault(); if (alvo !== k) setAlvo(k) } },
+    onDrop: e => { e.preventDefault(); soltar(arrastando, k) },
+    onDragEnd: () => { setArrastando(null); setAlvo(null) },
+  })
+  const alcaDe = (k, nome) => (
+    <span className="alca" aria-hidden="true" title={`Arraste para mudar ${nome} de lugar`}
+      onPointerDown={() => setArrastando(k)} onPointerUp={() => setArrastando(a => (a === k ? null : a))}>⠿</span>
+  )
+
   async function inserir(linhas) {
     const erro = await inserirExercicios(treino.id, items.length, linhas, cats)
     if (erro) return setMsg(mensagemErro(erro))
@@ -470,6 +511,8 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
         <span className="treino-contagem">{items.length} {items.length === 1 ? 'exercício' : 'exercícios'}</span>
         <div className="treino-cab-acoes">
           <Menu rotulo={`Mais ações para ${treino.nome}`} itens={[
+            { rotulo: 'Recolher todos os exercícios', onClick: () => setComando(c => ({ aberto: false, n: (c?.n || 0) + 1 })), oculto: !aberto || items.length < 2 },
+            { rotulo: 'Expandir todos os exercícios', onClick: () => setComando(c => ({ aberto: true, n: (c?.n || 0) + 1 })), oculto: !aberto || items.length < 2 },
             { rotulo: 'Duplicar treino', onClick: duplicarTreino },
             { rotulo: 'Excluir treino', onClick: excluirTreino, perigo: true },
           ]} />
@@ -479,58 +522,73 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
       {aberto && (
         <div className="treino-corpo">
 
-      {catsTreino.length > 0 && (
-        <div className="faixa-chips" role="group" aria-label="Tipo do treino">
-          <button type="button" className={'chip' + (!treino.categoria_id ? ' on' : '')} aria-pressed={!treino.categoria_id} onClick={() => definirTipo('')}>Sem tipo</button>
-          {catsTreino.map(c => (
-            <button key={c.id} type="button" className={'chip' + (treino.categoria_id === c.id ? ' on' : '')} aria-pressed={treino.categoria_id === c.id} onClick={() => definirTipo(c.id)}>
-              <Icone nome={c.icone} tam={14} />{c.nome}
-            </button>
+      {/* Tipo do treino e dias da semana na mesma linha */}
+      <div className="dia-config">
+        {catsTreino.length > 0 && (
+          <label className="dia-tipo">
+            <span className="rot">Tipo</span>
+            <select value={treino.categoria_id || ''} onChange={e => definirTipo(e.target.value)} aria-label="Tipo do treino">
+              <option value="">Sem tipo</option>
+              {catsTreino.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+        )}
+        <div className="dias" role="group" aria-label="Dias da semana deste treino">
+          {DIAS.map(([l, d, nome]) => (
+            <button key={d} type="button" title={nome} aria-label={nome} aria-pressed={dias.includes(d)}
+              className={'dia' + (dias.includes(d) ? ' on' : '')} onClick={() => toggleDia(d)}>{l}</button>
           ))}
         </div>
-      )}
+      </div>
 
-      {items.length > 1 && (
-        <div className="recolher-todos">
-          <button type="button" className="mini" onClick={() => setComando(c => ({ aberto: false, n: (c?.n || 0) + 1 }))}>Recolher todos</button>
-          <button type="button" className="mini" onClick={() => setComando(c => ({ aberto: true, n: (c?.n || 0) + 1 }))}>Expandir todos</button>
+      {/* Busca sempre à mão: incluir vários exercícios seguidos */}
+      <div className="busca-incluir">
+        <Icone nome="mais" tam={18} />
+        <input ref={campoBusca} placeholder="Buscar e incluir exercício (Enter inclui o primeiro)" aria-label={`Incluir exercício em ${treino.nome}`}
+          value={busca} onChange={e => { setBusca(e.target.value); setBuscaAberta(true); setOk('') }} onFocus={() => setBuscaAberta(true)}
+          onKeyDown={e => { if (e.key === 'Enter' && busca.trim() && filtrados[0]) { e.preventDefault(); incluir(filtrados[0]) } if (e.key === 'Escape') { setBusca(''); setBuscaAberta(false) } }} />
+        {incluindo && <span className="muted pequeno">Incluindo…</span>}
+      </div>
+      {buscaAberta && busca.trim() && (
+        <div className="pick pick-incluir">
+          {filtrados.map(ex => (
+            <div key={ex.id} onClick={() => incluir(ex)}><strong>{ex.nome}</strong> <span className="muted">{ex.grupo_muscular}</span></div>
+          ))}
+          {filtrados.length === 0 && <div className="muted">Nada encontrado. Cadastre o exercício em Biblioteca › Exercícios.</div>}
         </div>
       )}
-      <div className="dias" role="group" aria-label="Dias da semana deste treino">
-        {DIAS.map(([l, d, nome]) => (
-          <button key={d} type="button" title={nome} aria-label={nome} aria-pressed={dias.includes(d)}
-            className={'dia' + (dias.includes(d) ? ' on' : '')} onClick={() => toggleDia(d)}>{l}</button>
-        ))}
-      </div>
+      {ok && <p className="ok">{ok}</p>}
 
       {(() => {
         const us = unidades(items)
         const item = (it, i, u, k, pos) => (
           <Item key={it.id} it={it} i={i} rotulo={`${letra}${i + 1}`} cats={cats} onMove={mover} onRemove={remover} onDuplicar={duplicarExercicio}
-            tom={i % 2} comando={comando} novo={!iniciais.current.has(it.id)}
+            tom={i % 2} comando={comando} novo={!iniciais.current.has(it.id)} alca={u.tipo === 'biset' ? null : alcaDe(k, it.exercicios?.nome || 'o exercício')}
             onChange={onChange} onErro={setMsg} onGerenciar={onGerenciar}
             podeSubir={k > 0} podeDescer={k < us.length - 1}
             biset={u.tipo === 'biset' ? (pos === 0 ? 'primeiro' : 'segundo') : null}
             podeBiset={podeFazerBiset(items, i)} onBiset={fazerBiset} onDesfazerBiset={desfazerBiset} onTrocarBiset={trocarBiset} />
         )
-        return us.map((u, k) => u.tipo === 'biset' ? (
-          <div key={u.grupo} className="biset-grupo" role="group" aria-label={`Bi-set: ${u.itens.map(x => x.exercicios?.nome).join(' e ')}`}>
-            <div className="biset-cab"><Etiqueta tipo="destaque">Bi-set</Etiqueta><span className="muted pequeno">Os dois em sequência, sem intervalo entre eles</span></div>
-            {u.itens.map((it, pos) => item(it, u.inicio + pos, u, k, pos))}
+        return us.map((u, k) => (
+          <div key={u.tipo === 'biset' ? u.grupo : u.itens[0].id} className={'unidade' + (alvo === k && arrastando !== k ? ' alvo' : '') + (arrastando === k ? ' arrastando' : '')} {...arrastavel(k)}>
+            {u.tipo === 'biset' ? (
+              <div className="biset-grupo" role="group" aria-label={`Bi-set: ${u.itens.map(x => x.exercicios?.nome).join(' e ')}`}>
+                <div className="biset-cab">{alcaDe(k, 'o bi-set')}<Etiqueta tipo="destaque">Bi-set</Etiqueta><span className="muted pequeno">Os dois em sequência, sem intervalo entre eles</span></div>
+                {u.itens.map((it, pos) => item(it, u.inicio + pos, u, k, pos))}
+              </div>
+            ) : item(u.itens[0], u.inicio, u, k, 0)}
           </div>
-        ) : item(u.itens[0], u.inicio, u, k, 0))
+        ))
       })()}
-      {items.length === 0 && <p className="muted">Nenhum exercício neste treino ainda.</p>}
-      <PainelVolume itens={items} cats={cats} />
+      {items.length === 0 && <p className="muted vazio-dia">Nenhum exercício neste treino ainda. Use a busca acima para incluir.</p>}
 
       <div className="row wrap treino-acoes">
-        <button className="btn" onClick={() => { setModo(modo === 'add' ? null : 'add'); setMsg(''); setOk('') }}>+ Exercício</button>
+        <button className="btn" onClick={() => { setMsg(''); setBuscaAberta(true); if (campoBusca.current) { campoBusca.current.focus(); campoBusca.current.scrollIntoView({ block: 'center', behavior: 'smooth' }) } }}>+ Exercício</button>
         <button className="btn sec" onClick={() => { setModo(modo === 'importar' ? null : 'importar'); setPrevia(null); setMsg(''); setOk('') }}>Importar texto</button>
         <button className="btn sec" onClick={abrirModelos}>Usar modelo</button>
         <button className="btn sec" onClick={salvarModelo}>Salvar como modelo</button>
       </div>
       {msg && <p className="erro">{msg}</p>}
-      {ok && <p className="ok">{ok}</p>}
 
       {modo === 'add' && (
         <>
@@ -589,7 +647,41 @@ const letraDoTreino = (t, idx) => {
   return m ? m[1].toUpperCase() : String.fromCharCode(65 + (idx % 26))
 }
 
-export default function Editor({ ficha, onVoltar, trilha, aluna }) {
+// Volume em coluna lateral (computador) ou faixa de uma linha presa na base (celular): mostra o dia aberto
+// e a ficha completa sem cobrir os exercícios. No celular a faixa abre ao tocar.
+function VolumeLateral({ treinos, cats, aberto, letra }) {
+  const dia = treinos.find(t => t.id === aberto) || null
+  const itensDia = dia ? dia.treino_exercicios || [] : []
+  const [largo, setLargo] = useState(() => { try { return window.matchMedia('(min-width: 1100px)').matches } catch (_) { return true } })
+  useEffect(() => {
+    let m; try { m = window.matchMedia('(min-width: 1100px)') } catch (_) { return }
+    const f = e => setLargo(e.matches)
+    m.addEventListener ? m.addEventListener('change', f) : m.addListener(f)
+    return () => (m.removeEventListener ? m.removeEventListener('change', f) : m.removeListener(f))
+  }, [])
+  const [abertoCel, setAbertoCel] = useState(false)
+  const conteudo = (
+    <>
+      {dia
+        ? <PainelVolume estatico itens={itensDia} cats={cats} titulo={`Volume do ${dia.nome}`} />
+        : <p className="muted pequeno pv-dica">Abra um dia para ver o volume dele.</p>}
+      <PainelVolume estatico ficha treinos={treinos} cats={cats} titulo="Ficha completa (todos os dias)" />
+    </>
+  )
+  if (largo) return <aside className="editor-lado" aria-label="Volume por grupamento">{conteudo}</aside>
+  return (
+    <aside className={'editor-faixa' + (abertoCel ? ' aberta' : '')} aria-label="Volume por grupamento">
+      <button type="button" className="ef-linha" aria-expanded={abertoCel} onClick={() => setAbertoCel(!abertoCel)}>
+        <span className="ef-rot">Volume{dia ? ` ${letra(dia.id)}` : ''}</span>
+        <span className="ef-res">{dia ? resumoVolume(itensDia, cats) : 'abra um dia'}</span>
+        <Icone nome="chevron" tam={16} />
+      </button>
+      {abertoCel && <div className="ef-corpo">{conteudo}</div>}
+    </aside>
+  )
+}
+
+export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) {
   const [previa, setPrevia] = useState(false)   // "Visualizar como aluna"
   const [aberto, setAberto] = useState(null)    // dia de treino expandido (só um por vez; null = todos recolhidos)
   const [treinos, setTreinos] = useState([])
@@ -643,12 +735,15 @@ export default function Editor({ ficha, onVoltar, trilha, aluna }) {
 
   return (
     <>
-      {trilha ? <CabecalhoPagina trilha={trilha} titulo={ficha.nome} subtitulo={`${treinos.length} ${treinos.length === 1 ? 'treino' : 'treinos'}${ficha.objetivo ? ` · ${ficha.objetivo}` : ''}`} />
+      {/* Dentro da página da aluna (topo), o cabeçalho já mostra a ficha: aqui fica só uma linha de contexto */}
+      {topo ? <p className="muted pa-ficha-linha">{treinos.length} {treinos.length === 1 ? 'treino' : 'treinos'}{ficha.objetivo ? ` · ${ficha.objetivo}` : ''} · {topo}</p>
+        : trilha ? <CabecalhoPagina trilha={trilha} titulo={ficha.nome} subtitulo={`${treinos.length} ${treinos.length === 1 ? 'treino' : 'treinos'}${ficha.objetivo ? ` · ${ficha.objetivo}` : ''}`} />
         : <><Voltar onClick={onVoltar} rotulo="Fichas" /><h3>{ficha.nome}</h3></>}
       {legado && <p className="erro">Para usar tipos de série (aquecimento, backoff, dropset e outros), rode a migração da Etapa 7.1 no Supabase.</p>}
       {msg && <p className="erro">{msg}</p>}
       {aluna && <div className="row editor-topo-acoes"><button className="btn sec sm" onClick={() => setPrevia(true)}><Icone nome="olho" tam={16} />Visualizar como aluna</button></div>}
-      {!legado && <PainelVolume ficha treinos={treinos} cats={cats} titulo="Volume da ficha completa (todos os dias)" />}
+      <div className="editor-grade">
+      <div className="editor-principal">
       {treinos.length > 1 && (
         <div className="treino-nav" role="navigation" aria-label="Ir para o treino">
           {treinos.map((t, idx) => (
@@ -663,6 +758,9 @@ export default function Editor({ ficha, onVoltar, trilha, aluna }) {
           aberto={aberto === t.id} onAlternar={() => alternarDia(t.id)} />
       ))}
       <button className="btn sec" onClick={novoTreino}><Icone nome="mais" tam={18} />Novo treino</button>
+      </div>
+      {!legado && <VolumeLateral treinos={treinos} cats={cats} aberto={aberto} letra={id => { const k = treinos.findIndex(t => t.id === id); return k < 0 ? '' : letraDoTreino(treinos[k], k) }} />}
+      </div>
     </>
   )
 }

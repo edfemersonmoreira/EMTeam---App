@@ -22,6 +22,7 @@ export default function Exercicios() {
   const [lista, setLista] = useState([])
   const [busca, setBusca] = useState('')
   const [grupo, setGrupo] = useState('')
+  const [falta, setFalta] = useState('')   // '' | 'video' | 'orient': revisão dos exercícios
   const [form, setForm] = useState(null)
   const [msg, setMsg] = useState('')
   const [aberto, setAberto] = useState(null)
@@ -57,8 +58,13 @@ export default function Exercicios() {
   // Um exercício pode ter mais de um grupo: o filtro mostra o exercício em cada um deles
   const usados = [...new Set(lista.flatMap(x => lerGrupos(x.grupo_muscular)))]
   const gruposFiltro = [...GRUPOS.filter(g => usados.includes(g)), ...usados.filter(g => !GRUPOS.includes(g))]
+  // Filtros de revisão: exercícios ativos sem vídeo ou sem orientações
+  const semVideo = lista.filter(x => x.ativo && !x.video_url).length
+  const semOrient = lista.filter(x => x.ativo && !(x.orientacoes || '').trim()).length
   const filtrados = lista.filter(x =>
     (!grupo || lerGrupos(x.grupo_muscular).includes(grupo)) &&
+    (falta !== 'video' || (x.ativo && !x.video_url)) &&
+    (falta !== 'orient' || (x.ativo && !(x.orientacoes || '').trim())) &&
     `${x.nome} ${x.grupo_muscular || ''}`.toLowerCase().includes(busca.toLowerCase()))
 
   if (mostrarCats) return <Categorias onVoltar={() => setMostrarCats(false)} trilha={[{ rotulo: 'Exercícios', onClick: () => setMostrarCats(false) }, { rotulo: 'Tipos de série' }]} />
@@ -119,6 +125,10 @@ export default function Exercicios() {
           <Icone nome="busca" tam={18} />
           <input type="search" placeholder="Buscar por nome ou grupo muscular" aria-label="Buscar exercício" value={busca} onChange={e => setBusca(e.target.value)} />
         </label>
+        <div className="faixa-chips" role="group" aria-label="Revisar exercícios">
+          <button className={'chip' + (falta === 'video' ? ' on' : '')} aria-pressed={falta === 'video'} onClick={() => setFalta(falta === 'video' ? '' : 'video')}>Sem vídeo <em>{semVideo}</em></button>
+          <button className={'chip' + (falta === 'orient' ? ' on' : '')} aria-pressed={falta === 'orient'} onClick={() => setFalta(falta === 'orient' ? '' : 'orient')}>Sem orientações <em>{semOrient}</em></button>
+        </div>
       </div>
       {gruposFiltro.length > 0 && (
         <div className="faixa-chips filtros-grupo" role="group" aria-label="Filtrar por grupo muscular">
@@ -129,7 +139,10 @@ export default function Exercicios() {
         </div>
       )}
       {msg && <p className="erro">{msg}</p>}
-      {filtrados.length === 0 && <p className="lista-vazia">Nenhum exercício encontrado. Use "Novo exercício" para cadastrar.</p>}
+      {filtrados.length === 0 && (
+        <div className="vazio-acao"><p className="muted">Nenhum exercício encontrado com esses filtros.</p>
+          <button className="btn sm" onClick={() => setForm({ ...vazio, nome: busca.trim() })}><Icone nome="mais" tam={18} />Cadastrar {busca.trim() ? `"${busca.trim()}"` : 'exercício'}</button></div>
+      )}
       {filtrados.length > 0 && (
         <div className="tabela-lista">
           <div className="tabela-cab" aria-hidden="true"><span>Exercício</span><span>Grupo muscular</span><span>Vídeo</span><span>Situação</span><span /></div>
@@ -143,7 +156,7 @@ export default function Exercicios() {
                   </button>
                   <span className="tl-grupo muted" title={lerGrupos(ex.grupo_muscular).join(', ')}>{lerGrupos(ex.grupo_muscular).join(', ') || '—'}</span>
                   <span className="tl-etis">
-                  <span className="tl-video">{ex.video_url ? <Etiqueta tipo="sucesso"><Icone nome="play" tam={12} /> Vídeo</Etiqueta> : <span className="muted">Sem vídeo</span>}</span>
+                  <span className="tl-video">{ex.video_url ? <Etiqueta tipo="sucesso"><Icone nome="play" tam={12} /> Vídeo</Etiqueta> : null}</span>
                   <span className="tl-sit">{ex.ativo ? <Etiqueta tipo="sucesso">Ativo</Etiqueta> : <Etiqueta>Arquivado</Etiqueta>}</span>
                   </span>
                   <span className="tl-acoes">

@@ -123,3 +123,44 @@
 .treino-bloco .treino-cab { cursor: pointer; }
 .treino-bloco.fechado { margin: 12px 0; }
 .treino-bloco.fechado .treino-cab { border-bottom: 0; }
+
+/* ===== Painel do treinador (auditoria): editor mais compacto ===== */
+/* Tipo do treino e dias da semana na mesma linha */
+.dia-config { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-4); margin: 0 0 var(--e-3); }
+.dia-config .dias { margin: 0; }
+.dia-tipo { display: flex; flex-direction: column; gap: 2px; }
+.dia-tipo .rot { font-size: var(--t-xs); font-weight: 600; color: var(--txt2); }
+.dia-tipo select { min-height: 40px; min-width: 160px; margin: 0; }
+/* Busca de inclusão contínua */
+.busca-incluir { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1.5px dashed var(--borda2); border-radius: var(--r-ctl); background: var(--card); color: var(--verde2); }
+.busca-incluir:focus-within { border-style: solid; border-color: var(--verde2); }
+.busca-incluir input { flex: 1; border: 0; background: transparent; margin: 0; min-height: 46px; padding: 0; box-shadow: none; }
+.busca-incluir input:focus { outline: none; border: 0; box-shadow: none; }
+.pick-incluir { margin-top: 4px; }
+.vazio-dia { margin: var(--e-3) 0; }
+/* Arrastar para reordenar */
+.unidade { border-radius: var(--r-card); transition: box-shadow .12s ease, opacity .12s ease; }
+.unidade.alvo { box-shadow: 0 -3px 0 0 var(--verde2); }
+.unidade.arrastando { opacity: .45; }
+.alca { cursor: grab; user-select: none; color: var(--txt2); font-size: 18px; line-height: 1; padding: 4px 2px; }
+.alca:active { cursor: grabbing; }
+@media (hover: none) { .alca { display: none; } }
+/* Volume: coluna lateral no computador, faixa de uma linha no celular */
+.editor-grade { display: block; }
+@media (min-width: 1100px) {
+  .editor-grade { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--e-4); align-items: start; }
+  .editor-lado { position: sticky; top: calc(var(--cab-alt) + 12px); display: flex; flex-direction: column; gap: var(--e-3); }
+}
+.painel-volume.pv-estatico { position: static; box-shadow: none; margin: 0; }
+.pv-dica { margin: 0; padding: 10px 12px; border: 1px dashed var(--borda2); border-radius: var(--r-card); }
+.editor-faixa { position: sticky; bottom: 0; z-index: 4; margin-top: var(--e-3); background: var(--card); border: 1px solid var(--borda2); border-radius: var(--r-card); box-shadow: 0 -6px 18px rgb(0 0 0 / .18); }
+.ef-linha { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+.ef-rot { font-weight: 800; font-size: var(--t-sm); white-space: nowrap; }
+.ef-res { flex: 1; min-width: 0; font-size: var(--t-sm); color: var(--txt2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ef-linha svg { transform: rotate(-90deg); transition: transform .16s ease; color: var(--txt2); }
+.editor-faixa.aberta .ef-linha svg { transform: rotate(90deg); }
+.ef-corpo { display: flex; flex-direction: column; gap: var(--e-2); padding: 0 12px 12px; max-height: 50vh; overflow: auto; }
+.vazio-acao { padding: var(--e-5) var(--e-4); border: 1px dashed var(--borda2); border-radius: var(--r-card); text-align: center; }
+.vazio-acao h3 { margin: 0 0 6px; }
+.vazio-acao .row { justify-content: center; }
+.vazio-acao .btn { display: inline-flex; align-items: center; gap: 6px; }

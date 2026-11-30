@@ -73,3 +73,20 @@ main.painel { max-width: 1180px; }
 }
 
 .painel-nota { margin: 10px 0 8px; }
+
+/* Início como caixa de entrada: busca de aluna, questionários e retorno das alunas */
+.painel-busca { position: relative; display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center; margin-top: 4px; }
+.painel-busca .busca { position: relative; flex: 1 1 260px; margin: 0; }
+.painel-busca .busca input { margin: 0; padding-left: 40px; }
+.painel-busca .busca svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--txt2); pointer-events: none; }
+.painel-busca .btn { display: inline-flex; align-items: center; gap: 6px; }
+.painel-busca-res { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-width: 560px; padding: 6px; background: var(--card); border: 1px solid var(--borda2); border-radius: var(--r-card); box-shadow: 0 12px 30px rgb(0 0 0 / .25); }
+.painel-busca-res > div { padding: 8px 10px; }
+.painel-busca-res button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+.painel-busca-res button:hover, .painel-busca-res button:focus-visible { background: var(--hover); }
+.notif-obs { display: flex; align-items: flex-start; gap: 6px; margin-top: 4px; font-size: var(--t-sm); font-style: italic; white-space: normal; overflow-wrap: anywhere; }
+.notif-obs svg { flex: none; margin-top: 2px; }
+.painel-card .pilula.vence { border-color: var(--verde2); color: var(--verde2); background: rgb(var(--acento-rgb) / .12); }
+@media (min-width: 960px) {
+  .painel-colunas > .painel-notif { grid-column: 2; grid-row: 1 / span 2; }
+}
