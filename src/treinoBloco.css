@@ -152,6 +152,17 @@
   .editor-lado { position: sticky; top: calc(var(--cab-alt) + 12px); display: flex; flex-direction: column; gap: var(--e-3); }
 }
 .painel-volume.pv-estatico { position: static; box-shadow: none; margin: 0; }
+/* Coluna lateral (estreita): lista vertical com barra proporcional, em vez de pílulas */
+.pv-estatico .pv-cab { align-items: baseline; }
+.pv-estatico .pv-cab .muted { white-space: nowrap; }
+.pv-estatico .pv-lista { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+.pv-estatico .pv-lista li { display: grid; grid-template-columns: minmax(0, 1fr) 64px 28px; align-items: center; gap: 10px; padding: 5px 0; border: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--borda); }
+.pv-estatico .pv-lista li:last-child { border-bottom: 0; }
+.pv-estatico .pv-nome { font-weight: 600; overflow-wrap: anywhere; }
+.pv-estatico .pv-num { justify-self: end; min-width: 0; height: auto; padding: 0; background: none; color: var(--txt); }
+.pv-barra { height: 6px; border-radius: 99px; background: rgb(var(--acento-rgb) / .14); overflow: hidden; }
+.pv-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--verde2); }
+.pv-sec .sem-quebra { display: inline-block; }
 .pv-dica { margin: 0; padding: 10px 12px; border: 1px dashed var(--borda2); border-radius: var(--r-card); }
 .editor-faixa { position: sticky; bottom: 0; z-index: 4; margin-top: var(--e-3); background: var(--card); border: 1px solid var(--borda2); border-radius: var(--r-card); box-shadow: 0 -6px 18px rgb(0 0 0 / .18); }
 .ef-linha { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }

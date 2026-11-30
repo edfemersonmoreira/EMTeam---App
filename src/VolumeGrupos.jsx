@@ -59,6 +59,7 @@ export function resumoVolume(itens, cats) {
 export function PainelVolume({ itens, cats, titulo = 'Séries principais por grupamento', ficha = false, treinos, estatico = false }) {
   const principalIds = new Set((cats || []).filter(c => c.principal).map(c => c.id))
   const V = ficha ? volumeDaFicha(treinos, principalIds) : volumePorGrupo(itens, principalIds)
+  const maior = Math.max(1, ...V.grupos.map(g => g.series))
   if (!ficha && (!itens || itens.length === 0)) return null
   if (ficha && V.total === 0 && !estatico) return null
   return (
@@ -70,7 +71,9 @@ export function PainelVolume({ itens, cats, titulo = 'Séries principais por gru
       {V.grupos.length > 0 ? (
         <ul className="pv-lista">
           {V.grupos.map(g => (
-            <li key={g.grupo}><span className="pv-nome">{g.grupo}</span><span className="pv-num">{g.series}</span></li>
+            <li key={g.grupo}><span className="pv-nome">{g.grupo}</span>
+              {estatico && <span className="pv-barra" aria-hidden="true"><span style={{ width: `${Math.round(100 * g.series / maior)}%` }} /></span>}
+              <span className="pv-num">{g.series}</span></li>
           ))}
         </ul>
       ) : <p className="muted pequeno pv-nada">Defina o grupamento principal de cada exercício para ver a distribuição.</p>}

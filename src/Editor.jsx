@@ -663,9 +663,9 @@ function VolumeLateral({ treinos, cats, aberto, letra }) {
   const conteudo = (
     <>
       {dia
-        ? <PainelVolume estatico itens={itensDia} cats={cats} titulo={`Volume do ${dia.nome}`} />
+        ? <PainelVolume estatico itens={itensDia} cats={cats} titulo={`Volume do treino ${letra(dia.id)}`} />
         : <p className="muted pequeno pv-dica">Abra um dia para ver o volume dele.</p>}
-      <PainelVolume estatico ficha treinos={treinos} cats={cats} titulo="Ficha completa (todos os dias)" />
+      <PainelVolume estatico ficha treinos={treinos} cats={cats} titulo="Ficha completa" />
     </>
   )
   if (largo) return <aside className="editor-lado" aria-label="Volume por grupamento">{conteudo}</aside>
