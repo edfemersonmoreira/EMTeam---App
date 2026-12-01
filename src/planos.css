@@ -27,3 +27,20 @@
 .pl-sugestao { align-self: flex-start; margin-top: -4px; text-align: left; }
 .pl-parcelas { max-width: 220px; }
 @media (max-width: 420px) { .pl-datas { grid-template-columns: 1fr; } }
+
+/* Página "Planos" (todas as alunas) */
+.pl-geral { display: flex; flex-direction: column; gap: 6px; max-width: 900px; }
+.pl-linha { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; font: inherit; color: var(--txt); cursor: pointer; border: 1px solid var(--borda); border-radius: var(--r-card); background: var(--card); }
+.pl-linha:hover { border-color: var(--verde2); }
+.pl-linha.vence, .pl-linha.encerrado { box-shadow: inset 3px 0 0 var(--verde2); }
+.pl-linha > svg { color: var(--txt2); flex: none; }
+.pl-foto { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; object-fit: cover; border: 1.5px solid var(--borda2); font-weight: 800; font-size: var(--t-sm); }
+.pl-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pl-txt strong { overflow-wrap: anywhere; }
+.pl-sit { flex: none; }
+@media (max-width: 599px) {
+  .pl-linha { flex-wrap: wrap; }
+  .pl-txt { flex: 1 1 calc(100% - 80px); }
+  .pl-sit { order: 3; width: 100%; padding-left: 52px; }
+  .pl-linha > svg { order: 2; }
+}

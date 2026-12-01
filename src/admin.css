@@ -10,7 +10,7 @@
 .nav-rot-curto { display: none; }
 @media (max-width: 959px) {
   .nav-admin {
-    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); overflow: visible;
     background: var(--bg); border-top: 1px solid var(--borda); border-bottom: 0;
   }

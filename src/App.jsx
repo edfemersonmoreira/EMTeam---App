@@ -5,6 +5,7 @@ import Biblioteca from './Biblioteca'
 import Configuracoes from './Configuracoes'
 import { situacao as situacaoQuestionario } from './feedbackUtil'
 import { avisosPlanos } from './planoUtil'
+import Planos from './Planos'
 import Alunas from './Alunas'
 import FeedbacksAdmin from './FeedbacksAdmin'
 import Inicio from './Inicio'
@@ -88,7 +89,7 @@ export default function App() {
   const [alunaPag, setAlunaPag] = useState(null)   // { aluna, aba }: página da aluna aberta
   const [bibAba, setBibAba] = useState('exercicios')
   const [pendQuest, setPendQuest] = useState(0)    // questionários abertos sem resposta (número no menu)
-  const [avisoPlanos, setAvisoPlanos] = useState(0) // planos vencendo em até 7 dias ou vencidos (número em Alunas)
+  const [avisoPlanos, setAvisoPlanos] = useState(0) // planos vencendo em até 7 dias ou vencidos (número em Planos)
   const [recargaMenu, setRecargaMenu] = useState(0)
   const [senhaAberta, setSenhaAberta] = useState(false)
   const [deInicio, setDeInicio] = useState(false)   // aluna/ficha aberta a partir de uma notificação: "Voltar" retorna ao Início
@@ -168,11 +169,12 @@ export default function App() {
   // Abre a página da aluna numa aba (tipos antigos: 'fichas' = treino atual, 'evolucao' = cargas)
   const MAPA_ABA = { fichas: 'treino', evolucao: 'cargas' }
   const abrirAluna = (tipo, aluna, deOnde = 'inicio') => {
-    setAba('alunas'); setDeInicio(deOnde === 'inicio')
+    setAba(deOnde === 'planos' ? 'planos' : 'alunas'); setDeInicio(deOnde === 'inicio')
     setAlunaPag({ aluna, aba: MAPA_ABA[tipo] || tipo || 'treino' })
   }
   // Trilha das páginas de uma aluna: começa em Alunas (e em Início, quando aberta por uma notificação)
-  const trilhaAluna = [
+  // (aberta pela página Planos: Planos › aluna)
+  const trilhaAluna = aba === 'planos' ? [{ rotulo: 'Planos', onClick: () => irPara('planos') }] : [
     ...(deInicio ? [{ rotulo: 'Início', onClick: () => irPara('inicio') }] : []),
     { rotulo: 'Alunas', onClick: () => irPara('alunas') },
   ]
@@ -189,13 +191,14 @@ export default function App() {
           {aba === 'questionarios' ? <FeedbacksAdmin />
             : aba === 'biblioteca' ? <Biblioteca aba={bibAba} onAba={setBibAba} />
             : aba === 'configuracoes' ? <Configuracoes />
+            : aba === 'planos' && !alunaPag ? <Planos onAbrir={a => abrirAluna('plano', a, 'planos')} />
             : alunaPag ? <AlunaPagina key={alunaPag.aluna.id + alunaPag.aba} aluna={alunaPag.aluna} abaInicial={alunaPag.aba} trilhaBase={trilhaAluna} onAlterada={() => setRecargaMenu(n => n + 1)} />
             : <Alunas onAbrir={(a, ab) => abrirAluna(ab || 'treino', a, 'alunas')} />}
         </main>
       )
     conteudo = (
       <div className="admin-corpo">
-        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} contagens={{ questionarios: pendQuest, alunas: avisoPlanos }} />
+        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} contagens={{ questionarios: pendQuest, planos: avisoPlanos }} />
         <div className="admin-conteudo">{tela}</div>
       </div>
     )
