@@ -6,8 +6,23 @@
 export const TITULO = 'QUESTIONÁRIO DE ATUALIZAÇÃO'
 export const APRESENTACAO = 'Esse questionário é essencial pra ajustar seu treino de forma mais precisa, respeitando sua evolução e adaptação ao plano e exercícios, então responda com atenção e o máximo de detalhe possível (principalmente nas perguntas sobre exercícios). Além disso, não esqueça de enviar também suas fotos de atualização, pois elas são fundamentais pra avaliar sua evolução física e alinhar os próximos passos do treino.'
 
-// Perguntas na ordem e com o texto exatos do questionário. "campo" é a chave em feedbacks.respostas.
+// Perguntas do questionário geral (versão 2). "campo" é a chave em feedbacks.respostas (respostas.versao = 2).
+// As escalas de 1 a 5 usam a barra deslizante (EscalaDeslizante); a duração usa opções.
 export const PERGUNTAS = [
+  { n: 1, campo: 'desafio', tipo: 'escala', texto: 'Como você avalia o nível de desafio dos treinos atuais?', min: 'Muito fácil', max: 'Muito próximo do meu limite' },
+  { n: 2, campo: 'recuperacao', tipo: 'escala', texto: 'Como está sua recuperação entre sessões que trabalham o mesmo grupo muscular?', min: 'Ainda sinto bastante dor ou cansaço', max: 'Estou totalmente recuperada, sem dores' },
+  { n: 3, campo: 'duracao', tipo: 'opcoes', texto: 'Como você avalia a duração das sessões?',
+    opcoes: [
+      ['acelerar', 'Preciso correr para conseguir terminar.'],
+      ['ajustado', 'Consigo realizar com tranquilidade, mas o tempo fica apertado.'],
+      ['mais', 'Poderia ficar mais tempo ou aumentar o volume.'],
+    ] },
+  { n: 4, campo: 'feedback', tipo: 'texto', texto: 'Comentários gerais', exemplo: 'Compartilhe observações, dificuldades ou sugestões sobre os treinos e a consultoria.' },
+]
+export const VERSAO = 2
+
+// Perguntas da primeira versão: só para exibir respostas antigas (enviadas antes da versão 2).
+export const PERGUNTAS_V1 = [
   { n: 1, campo: 'desafio', tipo: 'escala', texto: 'De 1 a 5, o quanto os treinos atuais ainda te desafiam?', min: '1: Muito fáceis', max: '5: No limite' },
   { n: 2, campo: 'progresso', tipo: 'opcoes', texto: 'Você conseguiu aumentar cargas ou repetições neste mês?',
     opcoes: [['sim', 'Sim'], ['nao', 'Não'], ['alguns', 'Em alguns exercícios']] },
@@ -23,10 +38,36 @@ export const PERGUNTAS = [
     ] },
   { n: 7, campo: 'feedback', tipo: 'texto', texto: 'Feedback aberto (importante):', exemplo: 'Faça qualquer comentário sobre os treinos atuais ou pedidos para a atualização.' },
 ]
+// Perguntas certas para exibir uma resposta já enviada
+export const perguntasDa = respostas => (respostas && respostas.versao === 2 ? PERGUNTAS : PERGUNTAS_V1)
 
-// Perguntas de escolha precisam de resposta; os campos abertos podem ficar em branco.
-export const OBRIGATORIAS = ['desafio', 'progresso', 'recuperacao', 'duracao']
+// Texto da avaliação dos exercícios (exatamente como pedido) e extremos da barra
+export const TEXTO_EXERCICIOS = 'Arraste a barra de acordo com sua experiência com cada exercício, considerando sua afinidade, domínio e percepção de progresso.'
+export const EXTREMOS_EXERCICIO = { min: 'Baixa', max: 'Alta' }
+
+// Perguntas de escolha precisam de resposta; o comentário pode ficar em branco.
+export const OBRIGATORIAS = ['desafio', 'recuperacao', 'duracao']
 export const faltando = respostas => PERGUNTAS.filter(p => p.campo && OBRIGATORIAS.includes(p.campo) && (respostas[p.campo] === undefined || respostas[p.campo] === null || respostas[p.campo] === ''))
+
+// Exercícios únicos da ficha (pelo id da biblioteca, nunca pelo nome), na ordem dos dias.
+// Cada exercício pertence ao PRIMEIRO dia em que aparece; nos outros dias ele aparece como "avaliado no Treino X".
+//   treinos: [{ id, nome, ordem, treino_exercicios: [{ exercicio_id, ordem, exercicios: { nome } }] }]
+// Devolve { dias: [{ treino, itens: [{ exercicio_id, nome, dono: bool, diaDono }] }], unicos: [{ exercicio_id, nome, dia }] }
+export function exerciciosParaAvaliar(treinos) {
+  const dono = new Map()
+  const dias = [...(treinos || [])].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)).map(t => {
+    const vistosNoDia = new Set()
+    const itens = [...(t.treino_exercicios || [])].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+      .filter(te => te.exercicio_id && !vistosNoDia.has(te.exercicio_id) && vistosNoDia.add(te.exercicio_id))
+      .map(te => {
+        if (!dono.has(te.exercicio_id)) dono.set(te.exercicio_id, { exercicio_id: te.exercicio_id, nome: te.exercicios?.nome || 'Exercício', dia: t })
+        const d = dono.get(te.exercicio_id)
+        return { exercicio_id: te.exercicio_id, nome: te.exercicios?.nome || 'Exercício', dono: d.dia.id === t.id, diaDono: d.dia }
+      })
+    return { treino: t, itens }
+  }).filter(d => d.itens.length)
+  return { dias, unicos: [...dono.values()] }
+}
 
 // ---------- Datas (sempre no dia local, formato AAAA-MM-DD) ----------
 export const diaLocal = d => new Date(d).toLocaleDateString('sv-SE')
@@ -56,7 +97,8 @@ export function situacao(ficha, feedback, hoje = diaLocal(new Date())) {
 export function textoResposta(p, respostas) {
   if (p.tipo === 'escala') {
     const v = respostas[p.campo]
-    return v ? `${v} (${p.min} · ${p.max})` : '—'
+    if (!v) return '—'
+    return /^\d/.test(p.min) ? `${v} (${p.min} · ${p.max})` : `${v} de 5 (1 = ${p.min} · 5 = ${p.max})`
   }
   if (p.tipo === 'opcoes') {
     const o = p.opcoes.find(([k]) => k === respostas[p.campo])
@@ -66,13 +108,15 @@ export function textoResposta(p, respostas) {
   return (respostas[p.campo] || '').trim() || '—'
 }
 
-export function mensagemWhatsApp({ nome, periodo, respostas, correcao = false }) {
+// exercicios: [{ nome, nota, comentario }] (avaliação individual, opcional)
+export function mensagemWhatsApp({ nome, periodo, respostas, correcao = false, exercicios = [] }) {
   const linhas = [
     `*${TITULO}*${correcao ? ' (correção)' : ''}`,
     `Aluna: ${nome}`,
     periodo ? `Período: ${fmtDia(periodo.inicio)} a ${fmtDia(periodo.fim)}` : null,
     '',
-    ...PERGUNTAS.flatMap(p => [`*${p.n}. ${p.texto}*`, textoResposta(p, respostas), '']),
+    ...perguntasDa(respostas).flatMap(p => [`*${p.n}. ${p.texto}*`, textoResposta(p, respostas), '']),
+    ...(exercicios.length ? ['*Avaliação dos exercícios (1 a 5)*', ...exercicios.map(e => `${e.nome}: ${e.nota}${e.comentario ? ` · ${e.comentario}` : ''}`), ''] : []),
   ].filter(l => l !== null)
   return linhas.join('\n').trim()
 }

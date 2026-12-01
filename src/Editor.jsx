@@ -16,6 +16,7 @@ import { inserirExercicios, linhasDoModelo } from './prescricao'
 import { aquecimentoPrimeiro, descreverBlocos } from './seriesUtil'
 import { lerGrupos } from './grupos'
 import PreviaAluna from './PreviaAluna'
+import SubstituirExercicio from './SubstituirExercicio'
 import './editor.css'
 import './treinoBloco.css'
 
@@ -139,7 +140,7 @@ export function Bloco({ b, i, total, cats, onSalvar, onMove, onRemove, onErro, o
 }
 
 // Exercício dentro do treino: vários tipos de série (blocos) + observação geral
-function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando, novo = false, alca = null }) {
+function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onSubstituir, onChange, onErro, onGerenciar, podeSubir, podeDescer, biset, podeBiset, onBiset, onDesfazerBiset, onTrocarBiset, tom = 0, comando, novo = false, alca = null }) {
   // Recolher/expandir: o conteúdo só fica escondido (não sai da tela), então nada do que foi digitado se perde.
   // Começa recolhido; um exercício que acabou de ser incluído já abre, pronto para editar.
   const [aberto, setAberto] = useState(novo)
@@ -240,6 +241,7 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onChange, onE
             { rotulo: 'Fazer bi-set com o próximo exercício', onClick: () => onBiset(i), oculto: !podeBiset },
             { rotulo: 'Trocar a ordem do bi-set', onClick: () => onTrocarBiset(it), oculto: !biset },
             { rotulo: 'Desfazer bi-set', onClick: () => onDesfazerBiset(it), oculto: !biset },
+            { rotulo: 'Substituir exercício', onClick: () => onSubstituir(it) },
             { rotulo: 'Duplicar exercício', onClick: () => onDuplicar(it, i) },
             { rotulo: 'Remover exercício', onClick: () => onRemove(it), perigo: true },
           ]} />
@@ -296,6 +298,7 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
   const [buscaAberta, setBuscaAberta] = useState(false)
   const [incluindo, setIncluindo] = useState(false)
   const campoBusca = useRef(null)
+  const [trocando, setTrocando] = useState(null)       // exercício sendo substituído (janela "Substituir exercício")
   const [arrastando, setArrastando] = useState(null)   // índice da unidade (exercício ou bi-set) sendo arrastada
   const [alvo, setAlvo] = useState(null)
   const [texto, setTexto] = useState('')
@@ -558,11 +561,14 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
         </div>
       )}
       {ok && <p className="ok">{ok}</p>}
+      {trocando && <SubstituirExercicio it={trocando} biblioteca={biblioteca} cats={cats} onFechar={() => setTrocando(null)}
+        onFeito={texto => { setTrocando(null); setOk(texto); onChange() }} />}
 
       {(() => {
         const us = unidades(items)
         const item = (it, i, u, k, pos) => (
-          <Item key={it.id} it={it} i={i} rotulo={`${letra}${i + 1}`} cats={cats} onMove={mover} onRemove={remover} onDuplicar={duplicarExercicio}
+          <Item key={it.id + ':' + it.exercicio_id} it={it} i={i} rotulo={`${letra}${i + 1}`} cats={cats} onMove={mover} onRemove={remover} onDuplicar={duplicarExercicio}
+            onSubstituir={x => { setMsg(''); setOk(''); setTrocando(x) }}
             tom={i % 2} comando={comando} novo={!iniciais.current.has(it.id)} alca={u.tipo === 'biset' ? null : alcaDe(k, it.exercicios?.nome || 'o exercício')}
             onChange={onChange} onErro={setMsg} onGerenciar={onGerenciar}
             podeSubir={k > 0} podeDescer={k < us.length - 1}
@@ -715,7 +721,7 @@ export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) 
 
   useEffect(() => {
     carregar(); carregarCats(); carregarCatsTreino()
-    supabase.from('exercicios').select('id, nome, grupo_muscular').eq('ativo', true).order('nome')
+    supabase.from('exercicios').select('id, nome, grupo_muscular, orientacoes').eq('ativo', true).order('nome')
       .then(({ data }) => setBiblioteca(data || []))
   }, [])
 

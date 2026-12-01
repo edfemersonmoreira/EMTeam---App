@@ -5,7 +5,7 @@ import Icone from './Icone'
 import Etiqueta from './Etiqueta'
 import { CabecalhoPagina } from './Cabecalho'
 import { useDialogo } from './Dialogo'
-import { PERGUNTAS, situacao, fmtDia, textoResposta } from './feedbackUtil'
+import { perguntasDa, situacao, fmtDia, textoResposta } from './feedbackUtil'
 import './questionario.css'
 
 // Questionários de atualização (admin): situação de cada aluna no período atual, histórico por período,
@@ -68,15 +68,16 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
     return (
       <>
         <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => { if (!alunaFixa) setAluna(null); setFbSel(null) } }, { rotulo: aluna.nome, onClick: () => setFbSel(null) }, { rotulo: `${fmtDia(fbSel.periodo_inicio)} a ${fmtDia(fbSel.periodo_fim)}` }]}
-          titulo={`Questionário de ${aluna.nome}`}
+          titulo={`Feedback de ${aluna.nome}`}
           subtitulo={`Período de ${fmtDia(fbSel.periodo_inicio)} a ${fmtDia(fbSel.periodo_fim)} · enviado em ${quando(fbSel.enviado_em)}${fbSel.corrigido_em ? ` · corrigido em ${quando(fbSel.corrigido_em)}` : ''}`} />
         <section className="card">
           <dl className="fb-resp">
-            {PERGUNTAS.map(p => (
+            {perguntasDa(r).map(p => (
               <div key={p.n}><dt>{p.n}. {p.texto}</dt><dd>{textoResposta(p, r)}</dd></div>
             ))}
           </dl>
         </section>
+        <NotasExercicios feedbackId={fbSel.id} />
         <div className="fb-acoes">
           {fbSel.correcao_liberada
             ? <Etiqueta tipo="destaque">Correção liberada: aguardando a aluna reenviar</Etiqueta>
@@ -134,5 +135,49 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
         ))}
       </div>
     </>
+  )
+}
+
+// Avaliação individual dos exercícios de um período: resumo (mais baixas e mais altas) e lista com nota e comentário.
+function NotasExercicios({ feedbackId }) {
+  const [lista, setLista] = useState(null)
+  const [msg, setMsg] = useState('')
+  const [ordem, setOrdem] = useState('menor')
+  useEffect(() => {
+    supabase.from('feedback_exercicios').select('id, exercicio_id, exercicio_nome, nota, comentario').eq('feedback_id', feedbackId)
+      .then(({ data, error }) => { if (error) setMsg(mensagemErro(error)); else setLista(data || []) })
+  }, [feedbackId])
+  if (msg) return <p className="erro">{msg}</p>
+  if (!lista) return <p className="muted">Carregando avaliação dos exercícios…</p>
+  if (lista.length === 0) return <section className="card"><h3 style={{ marginTop: 0 }}>Avaliação dos exercícios</h3><p className="muted">Este período não tem avaliação individual dos exercícios (enviado antes desta etapa existir).</p></section>
+  const ordenada = [...lista].sort((a, b) => (ordem === 'nome' ? a.exercicio_nome.localeCompare(b.exercicio_nome)
+    : (ordem === 'menor' ? a.nota - b.nota : b.nota - a.nota) || a.exercicio_nome.localeCompare(b.exercicio_nome)))
+  const media = lista.reduce((t, x) => t + x.nota, 0) / lista.length
+  const baixas = lista.filter(x => x.nota <= 2).sort((a, b) => a.nota - b.nota)
+  const altas = lista.filter(x => x.nota >= 4).sort((a, b) => b.nota - a.nota)
+  const nomes = l => l.length ? l.map(x => `${x.exercicio_nome} (${x.nota})`).join(', ') : 'Nenhum'
+  return (
+    <section className="card fb-ex-sec" aria-labelledby="t-fb-ex">
+      <h3 id="t-fb-ex" style={{ marginTop: 0 }}>Avaliação dos exercícios</h3>
+      <p className="muted pequeno">Uma nota por exercício (afinidade, domínio e percepção de progresso), de 1 a 5 · {lista.length} exercícios · média {media.toFixed(1).replace('.', ',')}</p>
+      <div className="fb-ex-resumo">
+        <div className="card"><h4>Notas mais baixas (1 e 2)</h4><p>{nomes(baixas)}</p></div>
+        <div className="card"><h4>Notas mais altas (4 e 5)</h4><p>{nomes(altas)}</p></div>
+      </div>
+      <div className="chips fb-ordem" role="group" aria-label="Ordenar exercícios">
+        {[['menor', 'Menor nota primeiro'], ['maior', 'Maior nota primeiro'], ['nome', 'Nome']].map(([v, r]) => (
+          <button key={v} type="button" aria-pressed={ordem === v} className={ordem === v ? 'on' : ''} onClick={() => setOrdem(v)}>{r}</button>
+        ))}
+      </div>
+      <ul className="fb-ex">
+        {ordenada.map(x => (
+          <li key={x.id} className={x.nota <= 2 ? 'baixa' : x.nota >= 4 ? 'alta' : ''}>
+            <span className="nota" aria-label={`Nota ${x.nota} de 5`}>{x.nota}</span>
+            <strong>{x.exercicio_nome}</strong>
+            {x.comentario ? <span className="coment">“{x.comentario}”</span> : <span className="coment">Sem comentário</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

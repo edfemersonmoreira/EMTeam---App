@@ -175,3 +175,24 @@
 .vazio-acao h3 { margin: 0 0 6px; }
 .vazio-acao .row { justify-content: center; }
 .vazio-acao .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Substituir exercício (janela) */
+.subst-fundo { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .55); }
+.subst { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.subst-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.subst-cab h3 { margin: 0; overflow-wrap: anywhere; }
+.subst p { margin: 0; }
+.subst-busca { position: relative; display: block; }
+.subst-busca input { margin: 0; padding-left: 40px; }
+.subst-busca svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--txt2); pointer-events: none; }
+.subst-lista { display: flex; flex-direction: column; gap: 4px; max-height: 50dvh; overflow: auto; }
+.subst-lista button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; padding: 8px 12px; text-align: left; border: 1px solid var(--borda); border-radius: var(--r-sm); background: var(--bg); color: var(--txt); font: inherit; cursor: pointer; }
+.subst-lista button:hover, .subst-lista button:focus-visible { border-color: var(--verde2); }
+.subst-troca { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: rgb(var(--acento-rgb) / .10); }
+.subst-troca .antigo { color: var(--txt2); text-decoration: line-through; }
+.subst-troca .seta { transform: rotate(180deg); color: var(--verde2); }
+.subst-resumo { display: flex; flex-direction: column; gap: 4px; }
+.subst-resumo h4 { margin: 8px 0 0; font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--txt2); }
+.chk-linha { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: var(--t-sm); cursor: pointer; }
+.chk-linha input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--verde); }
+.subst-hist { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px !important; padding-top: 8px; border-top: 1px solid var(--borda); }
