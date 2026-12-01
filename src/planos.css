@@ -1,0 +1,29 @@
+/* Aba "Plano" da página da aluna e avisos de vencimento (admin) */
+.planos { display: flex; flex-direction: column; gap: var(--e-4); max-width: 760px; }
+.plano-atual { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.plano-atual.vence, .plano-atual.encerrado { border-color: var(--verde2); box-shadow: inset 3px 0 0 var(--verde2); }
+.pl-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.pl-topo h3 { margin: 2px 0 0; }
+.pl-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 0; }
+.pl-dados dt { font-size: var(--t-xs); color: var(--txt2); }
+.pl-dados dd { margin: 2px 0 0; font-weight: 700; }
+.pl-obs { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--hover); white-space: pre-wrap; }
+.pl-hist-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pl-hist-cab h3 { margin: 0; }
+.pl-lista { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pl-lista li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--r-card); background: var(--card); }
+.pl-lista li.off { opacity: .65; }
+.pl-lista .grow { flex: 1 1 220px; min-width: 0; }
+.pl-obs-l { white-space: pre-wrap; }
+.pl-form { margin: 0; display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
+.pl-form h3 { margin: 0; }
+.pl-form .campo-rotulo input, .pl-form .campo-rotulo textarea { margin-top: 4px; }
+.pl-campo { display: flex; flex-direction: column; gap: 6px; }
+.pl-opcoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-opcoes button { min-height: 38px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--borda2); background: transparent; color: var(--txt); font: inherit; font-weight: 700; cursor: pointer; }
+.pl-opcoes button:hover { border-color: var(--verde2); }
+.pl-opcoes button.on { background: rgb(var(--acento-rgb) / .16); border-color: var(--verde2); color: var(--verde2); }
+.pl-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pl-sugestao { align-self: flex-start; margin-top: -4px; text-align: left; }
+.pl-parcelas { max-width: 220px; }
+@media (max-width: 420px) { .pl-datas { grid-template-columns: 1fr; } }

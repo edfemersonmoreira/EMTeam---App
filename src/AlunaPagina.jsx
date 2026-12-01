@@ -11,6 +11,8 @@ import AerobicoAdmin from './AerobicoAdmin'
 import FeedbacksAdmin from './FeedbacksAdmin'
 import PreviaAluna from './PreviaAluna'
 import EnviarAcesso from './EnviarAcesso'
+import PlanosAluna from './PlanosAluna'
+import { planoVigente, etiquetaPlano } from './planoUtil'
 import { vencimentoDaFicha, diasParaVencer, fmtData } from './painelUtil'
 import './alunaPagina.css'
 
@@ -23,6 +25,7 @@ export const ABAS_ALUNA = [
   ['cargas', 'Cargas e treinos'],
   ['aerobico', 'Aeróbico'],
   ['questionarios', 'Questionários'],
+  ['plano', 'Plano'],
   ['dados', 'Dados e acesso'],
 ]
 const iniciais = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase()
@@ -37,6 +40,8 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
   const [aba, setAba] = useState(especial ? 'treino' : abaInicial)
   const [ficha, setFicha] = useState(undefined)     // ficha ativa (null = nenhuma)
   const [ultimo, setUltimo] = useState(null)        // último treino concluído (com cansaço e observação)
+  const [plano, setPlano] = useState(null)          // plano vigente (controle de vencimento; só o admin lê)
+  const [planoN, setPlanoN] = useState(0)
   const [recarga, setRecarga] = useState(0)
   const [sobre, setSobre] = useState(especial)      // 'previa' | 'acesso': telas que cobrem a página
   const [criarFicha, setCriarFicha] = useState(false)
@@ -44,17 +49,26 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
   useEffect(() => {
     let vivo = true
     ;(async () => {
-      const [f, s] = await Promise.all([
+      const [f, s, pl] = await Promise.all([
         supabase.from('fichas').select('*').eq('aluna_id', aluna.id).eq('ativa', true).maybeSingle(),
         supabase.from('sessoes').select('id, treino_nome, finalizada_em, cansaco, observacao')
           .eq('aluna_id', aluna.id).not('finalizada_em', 'is', null).order('finalizada_em', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('planos_alunas').select('id, inicio, fim, cancelado').eq('aluna_id', aluna.id),
       ])
       if (!vivo) return
       setFicha(f.error ? null : f.data)
       setUltimo(s.error ? null : s.data)
+      setPlano(pl.error ? null : planoVigente(pl.data))
     })()
     return () => { vivo = false }
-  }, [aluna.id, recarga])
+  }, [aluna.id, recarga, planoN])
+
+  // No celular a barra de abas rola na horizontal: mantém a aba atual à vista (ex.: aberta direto em "Plano")
+  useEffect(() => {
+    const el = document.querySelector('.pa-abas [aria-selected="true"]')
+    const barra = el && el.parentElement
+    if (barra && barra.scrollWidth > barra.clientWidth) barra.scrollLeft = el.offsetLeft - (barra.clientWidth - el.offsetWidth) / 2
+  }, [aba, sobre])
 
   const trilha = [...trilhaBase, { rotulo: aluna.nome }]
   const irPara = a => { setAba(a); setCriarFicha(false); setRecarga(r => r + 1) }
@@ -79,6 +93,7 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
           <div className="pa-meta">
             {ficha && <span>{ficha.nome}</span>}
             {situacao}
+            {(() => { const e = etiquetaPlano(plano); return e && <button type="button" className="pa-etq-plano" onClick={() => irPara('plano')}><Etiqueta tipo={e.tipo}>{e.texto}</Etiqueta></button> })()}
             {ultimo && <span className="muted">Último treino {quando(ultimo.finalizada_em)}</span>}
             {aluna.telefone && <span className="muted">{aluna.telefone}</span>}
           </div>
@@ -127,6 +142,7 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
           {aba === 'cargas' && <Historico alunaId={aluna.id} titulo={`Cargas de ${aluna.nome}`} trilha={trilha} onVoltar={() => irPara('treino')} />}
           {aba === 'aerobico' && <AerobicoAdmin aluna={aluna} trilha={trilhaBase} onVoltar={() => irPara('treino')} />}
           {aba === 'questionarios' && <FeedbacksAdmin alunaFixa={aluna} />}
+          {aba === 'plano' && <PlanosAluna aluna={aluna} onAlterado={() => { setPlanoN(n => n + 1); onAlterada && onAlterada() }} />}
           {aba === 'dados' && <DadosAluna aluna={aluna} onSalva={a => { setAluna(a); onAlterada && onAlterada() }} onAcesso={() => setSobre('acesso')} />}
         </div>
       </PaginaAlunaCtx.Provider>

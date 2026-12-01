@@ -4,6 +4,7 @@ import AlunaPagina from './AlunaPagina'
 import Biblioteca from './Biblioteca'
 import Configuracoes from './Configuracoes'
 import { situacao as situacaoQuestionario } from './feedbackUtil'
+import { avisosPlanos } from './planoUtil'
 import Alunas from './Alunas'
 import FeedbacksAdmin from './FeedbacksAdmin'
 import Inicio from './Inicio'
@@ -87,6 +88,8 @@ export default function App() {
   const [alunaPag, setAlunaPag] = useState(null)   // { aluna, aba }: página da aluna aberta
   const [bibAba, setBibAba] = useState('exercicios')
   const [pendQuest, setPendQuest] = useState(0)    // questionários abertos sem resposta (número no menu)
+  const [avisoPlanos, setAvisoPlanos] = useState(0) // planos vencendo em até 7 dias ou vencidos (número em Alunas)
+  const [recargaMenu, setRecargaMenu] = useState(0)
   const [senhaAberta, setSenhaAberta] = useState(false)
   const [deInicio, setDeInicio] = useState(false)   // aluna/ficha aberta a partir de uma notificação: "Voltar" retorna ao Início
   const [aviso, setAviso] = useState('')
@@ -123,11 +126,13 @@ export default function App() {
     if (!perfil || perfil.papel !== 'admin' || idVisualizacao) return
     let vivo = true
     ;(async () => {
-      const [f, fb, p] = await Promise.all([
+      const [f, fb, p, pl] = await Promise.all([
         supabase.from('fichas').select('id, aluna_id, criado_em, validade_em').eq('ativa', true),
         supabase.from('feedbacks').select('ficha_id, correcao_liberada'),
-        supabase.from('profiles').select('id').eq('papel', 'aluna').eq('ativa', true),
+        supabase.from('profiles').select('id, ativa').eq('papel', 'aluna').eq('ativa', true),
+        supabase.from('planos_alunas').select('id, aluna_id, inicio, fim, cancelado'),
       ])
+      if (vivo && !p.error && !pl.error) setAvisoPlanos(avisosPlanos(p.data, pl.data).length)
       if (!vivo || f.error || fb.error || p.error) return
       const ativas = new Set((p.data || []).map(x => x.id))
       const n = (f.data || []).filter(ficha => ativas.has(ficha.aluna_id)).filter(ficha => {
@@ -137,7 +142,7 @@ export default function App() {
       setPendQuest(n)
     })()
     return () => { vivo = false }
-  }, [perfil, aba])
+  }, [perfil, aba, recargaMenu])
 
   if (session === undefined) return <p className="center">Carregando…</p>
   if (!session) return <Login aviso={aviso} />
@@ -184,13 +189,13 @@ export default function App() {
           {aba === 'questionarios' ? <FeedbacksAdmin />
             : aba === 'biblioteca' ? <Biblioteca aba={bibAba} onAba={setBibAba} />
             : aba === 'configuracoes' ? <Configuracoes />
-            : alunaPag ? <AlunaPagina key={alunaPag.aluna.id + alunaPag.aba} aluna={alunaPag.aluna} abaInicial={alunaPag.aba} trilhaBase={trilhaAluna} />
+            : alunaPag ? <AlunaPagina key={alunaPag.aluna.id + alunaPag.aba} aluna={alunaPag.aluna} abaInicial={alunaPag.aba} trilhaBase={trilhaAluna} onAlterada={() => setRecargaMenu(n => n + 1)} />
             : <Alunas onAbrir={(a, ab) => abrirAluna(ab || 'treino', a, 'alunas')} />}
         </main>
       )
     conteudo = (
       <div className="admin-corpo">
-        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} contagens={{ questionarios: pendQuest }} />
+        <NavAdmin aba={senhaAberta ? null : aba} irPara={a => { setSenhaAberta(false); irPara(a) }} contagens={{ questionarios: pendQuest, alunas: avisoPlanos }} />
         <div className="admin-conteudo">{tela}</div>
       </div>
     )

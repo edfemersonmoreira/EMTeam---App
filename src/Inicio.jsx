@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { mensagemErro } from './erros'
 import Icone from './Icone'
 import { situacao as situacaoQuestionario, fmtDia } from './feedbackUtil'
+import { avisosPlanos, nomePlano, resumoPagamento, fmtDataPlano, AVISO_DIAS } from './planoUtil'
 import './painel.css'
 import {
   agruparConcluidos, ehNovo, marcarVistos, lembretesFichas, resumoAlunas, rotuloQuando, primeiroNome, plural, fmtData, fichasSemValidade,
@@ -85,6 +86,8 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
     ])
     // Questionários: o que está aberto sem resposta (ou com correção liberada) e o que chegou nos últimos 7 dias
     const fb = await supabase.from('feedbacks').select('id, aluna_id, ficha_id, enviado_em, corrigido_em, correcao_liberada')
+    // Planos das alunas (somente admin): vencendo em até 7 dias ou vencidos sem renovação
+    const pl = await supabase.from('planos_alunas').select('*')
     const falhas = []
     const ok = (r, rotulo) => { if (r.error) { falhas.push(`${rotulo}: ${mensagemErro(r.error)}`); return [] } return r.data || [] }
     const alunas = ok(p, 'alunas')
@@ -107,6 +110,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
     }
     setDados({
       quest, questOk: !fb.error,
+      planos: pl.error ? [] : avisosPlanos(alunas, pl.data), planosOk: !pl.error && !p.error, temPlanos: !pl.error && (pl.data || []).length > 0,
       alunas,
       concluidos: agruparConcluidos(ok(s, 'treinos concluídos'), ok(a, 'aeróbicos concluídos'), nomes),
       lembretes: lembretesFichas(alunas, ok(f, 'fichas')),
@@ -187,6 +191,26 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
             </p>
           )}
         </section>
+
+        {dados && (dados.planos.length > 0 || !dados.planosOk) && (
+          <section className="painel-card painel-planos" aria-labelledby="t-planos">
+            <div className="painel-cab">
+              <h3 id="t-planos"><Icone nome="calendario" tam={18} /> Planos perto do vencimento</h3>
+            </div>
+            <div className="muted pequeno">Planos que terminam em até {AVISO_DIAS} dias ou já venceram sem renovação</div>
+            {!dados.planosOk && <p className="painel-vazio">Não foi possível carregar os planos.</p>}
+            {dados.planos.map(({ aluna: a, plano: pl, situacao: st }) => (
+              <button key={a.id} className="notif lembrete" onClick={() => abrirAluna('plano', a)}>
+                <Foto nome={a.nome} url={a.avatar_url} />
+                <span className="notif-txt">
+                  <span className="notif-t"><strong>{a.nome}</strong></span>
+                  <span className="notif-d">{nomePlano(pl)} · {st.estado === 'encerrado' ? 'venceu' : 'termina'} em {fmtDataPlano(pl.fim)} · {resumoPagamento(pl)}</span>
+                </span>
+                <span className="notif-q"><em className="pilula vence">{st.estado === 'encerrado' ? 'Vencido' : st.texto}</em></span>
+              </button>
+            ))}
+          </section>
+        )}
 
         <section className="painel-card" aria-labelledby="t-quest">
           <div className="painel-cab">

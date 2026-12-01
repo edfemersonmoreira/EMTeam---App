@@ -16,7 +16,7 @@ export default function NavAdmin({ aba, irPara, contagens = {} }) {
     <nav className="nav-admin" aria-label="Áreas do administrador">
       {AREAS_ADMIN.map(([id, rotulo, icone]) => (
         <button key={id} type="button" className={aba === id ? 'on' : ''} aria-current={aba === id ? 'page' : undefined} onClick={() => irPara(id)}
-          aria-label={contagens[id] ? `${rotulo}, ${contagens[id]} pendentes` : rotulo}>
+          aria-label={contagens[id] ? `${rotulo}, ${contagens[id]} ${id === 'alunas' ? (contagens[id] === 1 ? 'plano vencendo' : 'planos vencendo') : 'pendentes'}` : rotulo}>
           <span className="nav-ico"><Icone nome={icone} tam={20} />{contagens[id] > 0 && <em className="nav-num">{contagens[id]}</em>}</span>
           <span className="nav-rot">{rotulo}</span>
           <span className="nav-rot-curto">{CURTO[id] || rotulo}</span>

@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { mensagemErro } from './erros'
 import Icone from './Icone'
 import Etiqueta from './Etiqueta'
+import { avisosPlanos } from './planoUtil'
 import Menu from './Menu'
 import { CabecalhoPagina } from './Cabecalho'
 import { buscarFichasAtivas } from './Inicio'
@@ -26,6 +27,7 @@ export default function Alunas({ onAbrir }) {
   const [filtro, setFiltro] = useState('todas')
   const [emails, setEmails] = useState({})        // e-mail de login de cada aluna (função emails_das_alunas, só admin)
   const [acesso, setAcesso] = useState(null)      // { aluna, acesso? }: tela "Enviar acesso"
+  const [planos, setPlanos] = useState([])       // planos das alunas (só admin), para o aviso de vencimento
 
   async function carregar() {
     const [p, u] = await Promise.all([
@@ -39,6 +41,8 @@ export default function Alunas({ onAbrir }) {
     const f = await buscarFichasAtivas()
     setFichas(f.error ? null : (f.data || []))
     // E-mails de login: se a função não existir ou falhar, a tela segue funcionando sem eles
+    const pl = await supabase.from('planos_alunas').select('id, aluna_id, inicio, fim, cancelado')
+    setPlanos(pl.error ? [] : (pl.data || []))
     const em = await supabase.rpc('emails_das_alunas')
     setEmails(em.error ? {} : Object.fromEntries((em.data || []).map(x => [x.id, x.email])))
   }
@@ -141,6 +145,7 @@ export default function Alunas({ onAbrir }) {
   const pendentes = new Set(fichas ? lembretesFichas(lista, fichas).map(l => l.alunaId) : [])
   const fichaDe = Object.fromEntries((fichas || []).map(f => [f.aluna_id, f]))
 
+  const avisoPlano = Object.fromEntries(avisosPlanos(lista, planos).map(x => [x.aluna.id, x.situacao]))
   function situacao(a) {
     if (!a.ativa || !fichas) return null
     const f = fichaDe[a.id]
@@ -206,7 +211,8 @@ export default function Alunas({ onAbrir }) {
                     <span className="aluna-nome"><strong>{a.nome}</strong>{!a.ativa && <Etiqueta>Inativa</Etiqueta>}</span>
                     <span className="muted">{detalhes.join(' · ')}</span>
                   </span>
-                  <span className="aluna-situacao">{sit && <Etiqueta tipo={sit.tipo}>{sit.txt}</Etiqueta>}</span>
+                  <span className="aluna-situacao">{sit && <Etiqueta tipo={sit.tipo}>{sit.txt}</Etiqueta>}
+                    {avisoPlano[a.id] && <Etiqueta tipo="destaque">{avisoPlano[a.id].estado === 'encerrado' ? 'Plano vencido' : `Plano ${avisoPlano[a.id].texto.toLowerCase()}`}</Etiqueta>}</span>
                   <Icone nome="chevron" tam={16} />
                 </button>
                 <Menu rotulo={`Mais ações para ${a.nome}`} itens={[
@@ -214,6 +220,7 @@ export default function Alunas({ onAbrir }) {
                   { rotulo: 'Cargas e treinos realizados', onClick: () => onAbrir(a, 'cargas') },
                   { rotulo: 'Aeróbico', onClick: () => onAbrir(a, 'aerobico') },
                   { rotulo: 'Questionários', onClick: () => onAbrir(a, 'questionarios') },
+                  { rotulo: 'Plano', onClick: () => onAbrir(a, 'plano') },
                   { rotulo: 'Visualizar como aluna', onClick: () => onAbrir(a, 'visualizar') },
                   { rotulo: 'Enviar acesso', onClick: () => setAcesso({ aluna: a }) },
                   { rotulo: 'Editar dados', onClick: () => onAbrir(a, 'dados') },

@@ -36,3 +36,5 @@
 .cfg-novo .btn { display: inline-flex; align-items: center; gap: 6px; }
 .cfg-grupos { display: flex; flex-wrap: wrap; gap: 6px; }
 .cfg-valor { font-size: var(--t-lg); font-weight: 800; margin: 4px 0 6px; overflow-wrap: anywhere; }
+
+.pa-etq-plano { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }

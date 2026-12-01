@@ -76,3 +76,4 @@
   .aluna-abrir .aluna-situacao { order: 3; width: 100%; padding-left: 56px; }
   .aluna-abrir > svg { display: none; }
 }
+.aluna-situacao { display: flex; flex-wrap: wrap; gap: 6px; }
