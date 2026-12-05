@@ -10,6 +10,7 @@ import Icone from './Icone'
 import './along.css'
 import { WHATSAPP } from './config'
 import Questionario from './Questionario'
+import TreinoAlternativo from './TreinoAlternativo'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
@@ -36,11 +37,16 @@ export default function Aluna({ perfil, visualizacao = false }) {
   const [aero, setAero] = useState({ presc: [], ativa: false })
   const [feitosPorTreino, setFeitosPorTreino] = useState({})   // conclusões dos últimos dias, para o próximo treino
   const [feedback, setFeedback] = useState(null)   // resposta do questionário de atualização da ficha ativa (se houver)
+  const [alternativa, setAlternativa] = useState(null)   // ficha alternativa (treino opcional), se o treinador liberou uma
 
   async function carregar() {
+    let idsPrincipal = []   // treinos da ficha principal: o treino alternativo não entra na programação dela
     const f = await supabase.from('fichas').select('*').eq('aluna_id', perfil.id).eq('ativa', true).maybeSingle()
     if (f.error) return setMsg(mensagemErro(f.error))
     setFicha(f.data)
+    // Treino alternativo: só aparece quando existe (sem a coluna no banco, simplesmente não aparece)
+    const alt = await supabase.from('fichas').select('*').eq('aluna_id', perfil.id).eq('opcional', true).maybeSingle()
+    setAlternativa(alt.error ? null : alt.data)
     if (f.data) {
       // Questionário de atualização desta ficha. Sem a tabela (banco antigo), o questionário simplesmente não aparece.
       const q = await supabase.from('feedbacks').select('*').eq('ficha_id', f.data.id).maybeSingle()
@@ -55,6 +61,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
       const ct = await supabase.from('categorias_treino').select('*')
       const mapaCat = Object.fromEntries((ct.error ? [] : ct.data).map(c => [c.id, c]))
       setTreinos(t.data.map(x => ({ ...x, categoria: x.categoria_id ? (mapaCat[x.categoria_id] || null) : null })))
+      idsPrincipal = t.data.map(x => x.id)
     } else {
       setTreinos([])
     }
@@ -84,9 +91,10 @@ export default function Aluna({ perfil, visualizacao = false }) {
     ;(recentes.data || []).forEach(x => { (fpt[x.treino_id] || (fpt[x.treino_id] = [])).push(x.finalizada_em) })
     setFeitosPorTreino(fpt)
 
-    const u = await supabase.from('sessoes').select('treino_id').eq('aluna_id', perfil.id)
-      .not('finalizada_em', 'is', null).not('treino_id', 'is', null)
-      .order('finalizada_em', { ascending: false }).limit(1).maybeSingle()
+    // Último treino da ficha principal (para a ordem do "próximo treino" quando a ficha não tem dias definidos)
+    const u = idsPrincipal.length ? await supabase.from('sessoes').select('treino_id').eq('aluna_id', perfil.id)
+      .not('finalizada_em', 'is', null).in('treino_id', idsPrincipal)
+      .order('finalizada_em', { ascending: false }).limit(1).maybeSingle() : { data: null }
     setUltimoId(u.data ? u.data.treino_id : null)
 
     // Alongamentos e Flexibilidade: só mostra a seção se houver sequência prescrita
@@ -102,7 +110,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
   useEffect(() => { carregar() }, [])
 
   if (exec) {
-    return <Executar treino={exec} perfil={perfil} visualizacao={visualizacao} onSair={() => { setExec(null); setEscolher(false); carregar() }} />
+    return <Executar treino={exec} perfil={perfil} visualizacao={visualizacao} onSair={() => { setExec(null); setEscolher(false); if (tela === 'alternativo') setTela('home'); carregar() }} />
   }
   if (tela === 'aerobico') {
     return <main><AerobicoAluna perfil={perfil} onVoltar={() => { setTela('home'); carregar() }} /></main>
@@ -112,6 +120,9 @@ export default function Aluna({ perfil, visualizacao = false }) {
   }
   if (tela === 'questionario' && ficha) {
     return <main><Questionario perfil={perfil} ficha={ficha} feedback={feedback} onVoltar={() => { setTela('home'); carregar() }} /></main>
+  }
+  if (tela === 'alternativo' && alternativa) {
+    return <main><TreinoAlternativo ficha={alternativa} onIniciar={t => setExec(t)} onVoltar={() => { setTela('home'); carregar() }} /></main>
   }
   if (tela === 'historico') {
     return <main><Historico alunaId={perfil.id} titulo="Histórico de cargas" onVoltar={() => setTela('home')} /></main>
@@ -127,7 +138,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
     treinoHoje = treinos[(i + 1) % treinos.length]
   }
   const concluidoHoje = treinoHoje
-    ? (temPlano ? !!feitosHoje[treinoHoje.id] : Object.keys(feitosHoje).length > 0)
+    ? (temPlano ? !!feitosHoje[treinoHoje.id] : treinos.some(t => feitosHoje[t.id]))
     : false
 
   const iniSemana = new Date(hoje0.getFullYear(), hoje0.getMonth(), hoje0.getDate() - ((hoje0.getDay() + 6) % 7))
@@ -269,6 +280,13 @@ export default function Aluna({ perfil, visualizacao = false }) {
           </button>
         )
       })()}
+      {alternativa && (
+        <button className="linha-sec alt-chamada" onClick={() => setTela('alternativo')}>
+          <span className="ico"><Icone nome="modelos" tam={22} /></span>
+          <span className="grow"><strong>Treino alternativo</strong><span className="muted bl">{alternativa.nome} · para quando não der para seguir a rotina</span></span>
+          <Icone nome="chevron" tam={16} />
+        </button>
+      )}
       {seqN > 0 && (
         <button className="linha-sec" onClick={() => setTela('alongamentos')}>
           <span className="ico"><Icone nome="alongar" tam={22} /></span>

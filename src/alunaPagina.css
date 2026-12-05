@@ -38,3 +38,4 @@
 .cfg-valor { font-size: var(--t-lg); font-weight: 800; margin: 4px 0 6px; overflow-wrap: anywhere; }
 
 .pa-etq-plano { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.pa-alt { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }

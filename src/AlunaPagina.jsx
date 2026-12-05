@@ -42,6 +42,7 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
   const [ultimo, setUltimo] = useState(null)        // último treino concluído (com cansaço e observação)
   const [plano, setPlano] = useState(null)          // plano vigente (controle de vencimento; só o admin lê)
   const [planoN, setPlanoN] = useState(0)
+  const [alternativa, setAlternativa] = useState(null)   // ficha alternativa (treino opcional), se houver
   const [recarga, setRecarga] = useState(0)
   const [sobre, setSobre] = useState(especial)      // 'previa' | 'acesso': telas que cobrem a página
   const [criarFicha, setCriarFicha] = useState(false)
@@ -49,16 +50,18 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
   useEffect(() => {
     let vivo = true
     ;(async () => {
-      const [f, s, pl] = await Promise.all([
+      const [f, s, pl, alt] = await Promise.all([
         supabase.from('fichas').select('*').eq('aluna_id', aluna.id).eq('ativa', true).maybeSingle(),
         supabase.from('sessoes').select('id, treino_nome, finalizada_em, cansaco, observacao')
           .eq('aluna_id', aluna.id).not('finalizada_em', 'is', null).order('finalizada_em', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('planos_alunas').select('id, inicio, fim, cancelado').eq('aluna_id', aluna.id),
+        supabase.from('fichas').select('id, nome').eq('aluna_id', aluna.id).eq('opcional', true).maybeSingle(),
       ])
       if (!vivo) return
       setFicha(f.error ? null : f.data)
       setUltimo(s.error ? null : s.data)
       setPlano(pl.error ? null : planoVigente(pl.data))
+      setAlternativa(alt.error ? null : alt.data)
     })()
     return () => { vivo = false }
   }, [aluna.id, recarga, planoN])
@@ -92,6 +95,7 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
           <h2>{aluna.nome}{!aluna.ativa && <Etiqueta>Inativa</Etiqueta>}</h2>
           <div className="pa-meta">
             {ficha && <span>{ficha.nome}</span>}
+            {alternativa && <button type="button" className="pa-alt" onClick={() => irPara('fichas')} title="Ficha alternativa (treino opcional)"><Etiqueta tipo="neutra">Alternativo: {alternativa.nome}</Etiqueta></button>}
             {situacao}
             {(() => { const e = etiquetaPlano(plano); return e && <button type="button" className="pa-etq-plano" onClick={() => irPara('plano')}><Etiqueta tipo={e.tipo}>{e.texto}</Etiqueta></button> })()}
             {ultimo && <span className="muted">Último treino {quando(ultimo.finalizada_em)}</span>}
@@ -138,7 +142,7 @@ export default function AlunaPagina({ aluna: inicial, abaInicial = 'treino', tri
                 </div>
               )
           )}
-          {aba === 'fichas' && <Fichas aluna={aluna} trilha={trilhaBase} criarAoAbrir={criarFicha} onVoltar={() => irPara('treino')} />}
+          {aba === 'fichas' && <Fichas aluna={aluna} trilha={trilhaBase} criarAoAbrir={criarFicha} onVoltar={() => irPara('treino')} onMudou={() => setPlanoN(n => n + 1)} />}
           {aba === 'cargas' && <Historico alunaId={aluna.id} titulo={`Cargas de ${aluna.nome}`} trilha={trilha} onVoltar={() => irPara('treino')} />}
           {aba === 'aerobico' && <AerobicoAdmin aluna={aluna} trilha={trilhaBase} onVoltar={() => irPara('treino')} />}
           {aba === 'questionarios' && <FeedbacksAdmin alunaFixa={aluna} />}

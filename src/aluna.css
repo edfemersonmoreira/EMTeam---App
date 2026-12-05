@@ -167,3 +167,25 @@ table.hist tr:last-child td { border-bottom: 0; }
 .legenda .pt-ico { display: inline-flex; color: var(--txt2); }
 .titulo-descanso { display: flex; align-items: center; gap: 8px; }
 .titulo-descanso svg { color: var(--verde2); }
+
+/* Treino alternativo (ficha opcional): área própria, sem competir com o treino principal da tela inicial */
+.alt { display: flex; flex-direction: column; gap: var(--e-3); }
+.alt .topo-exec { margin-bottom: 0; }
+.alt-aviso { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: var(--r-sm); border: 1px dashed var(--borda2); color: var(--txt2); font-size: var(--t-sm); line-height: 1.45; }
+.alt-aviso svg { flex: none; margin-top: 1px; color: var(--verde2); }
+.alt-aviso strong { color: var(--txt); }
+.alt-lista { display: flex; flex-direction: column; gap: 8px; }
+.alt-dia .linha-ex { width: 100%; }
+.alt-dia .chev { transition: transform .16s ease; }
+.alt-dia.aberto .chev { transform: rotate(90deg); }
+.alt-corpo { display: flex; flex-direction: column; gap: var(--e-2); padding: var(--e-2) 4px 4px; }
+.alt-corpo .btn { width: 100%; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.alt-voltar { width: 100%; }
+.alt-dia { border: 1px solid var(--borda); border-radius: var(--r-card); background: var(--card); overflow: clip; }
+.alt-dia.aberto { border-color: rgb(var(--acento-rgb) / .5); }
+.alt-dia .linha-ex { border: 0; border-radius: 0; background: transparent; margin: 0; }
+.alt-corpo { padding: 0 14px 14px; }
+.alt-corpo .previa { margin: 0; }
+.alt-corpo .linha-prev { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--borda); color: var(--txt); }
+.alt-corpo .linha-prev:last-child { border-bottom: 0; }
+.alt-corpo .linha-prev strong { flex: none; font-variant-numeric: tabular-nums; }

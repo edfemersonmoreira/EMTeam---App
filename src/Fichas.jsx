@@ -13,7 +13,7 @@ import { VALIDADE_PADRAO_SEMANAS, dataValidade, vencimentoDaFicha, diasParaVence
 const faltaColuna = e => e && (e.code === '42703' || e.code === 'PGRST204' || /validade_em/i.test(e.message || ''))
 const vencTxt = semanas => fmtData(new Date(dataValidade(semanas) + 'T00:00:00'))
 
-export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }) {
+export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false, onMudou }) {
   const [fichas, setFichas] = useState([])
   const [alunas, setAlunas] = useState([])
   const [editar, setEditar] = useState(null)
@@ -51,18 +51,32 @@ export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }
     setNovo(null); setMsg(''); setEditar(data)
   }
 
+  // Ficha principal ("ativa"): só uma por aluna. Se a escolhida era a alternativa, ela deixa de ser alternativa.
   async function ativar(f) {
     setOk('')
     const a = await supabase.from('fichas').update({ ativa: false }).eq('aluna_id', aluna.id).eq('ativa', true)
     if (a.error) return setMsg(mensagemErro(a.error))
-    const b = await supabase.from('fichas').update({ ativa: true, arquivada_em: null }).eq('id', f.id)
+    const b = await supabase.from('fichas').update({ ativa: true, opcional: false, arquivada_em: null }).eq('id', f.id)
     if (b.error) return setMsg(mensagemErro(b.error))
-    setMsg(''); carregar()
+    setMsg(''); setOk(`${f.nome} é a ficha principal.`); carregar(); onMudou && onMudou()
+  }
+
+  // Ficha alternativa (treino opcional): no máximo uma por aluna; não mexe na principal.
+  async function usarComoAlternativa(f) {
+    setOk('')
+    const atual = fichas.find(x => x.opcional && x.id !== f.id)
+    if (atual) {
+      const a = await supabase.from('fichas').update({ opcional: false }).eq('id', atual.id)
+      if (a.error) return setMsg(mensagemErro(a.error))
+    }
+    const b = await supabase.from('fichas').update({ opcional: true, arquivada_em: null }).eq('id', f.id)
+    if (b.error) return setMsg(mensagemErro(b.error))
+    setMsg(''); setOk(`${f.nome} é o treino alternativo${atual ? ` (no lugar de ${atual.nome})` : ''}. A ficha principal não mudou.`); carregar(); onMudou && onMudou()
   }
 
   async function mudar(f, campos) {
     const { error } = await supabase.from('fichas').update(campos).eq('id', f.id)
-    if (error) setMsg(mensagemErro(error)); else { setMsg(''); carregar() }
+    if (error) setMsg(mensagemErro(error)); else { setMsg(''); carregar(); onMudou && onMudou() }
   }
 
   async function salvarValidade(f) {
@@ -151,7 +165,7 @@ export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }
       {(() => {
         const nova = <button className="btn sm" onClick={() => setNovo({ nome: '', objetivo: '', semanas: VALIDADE_PADRAO_SEMANAS })}><Icone nome="mais" tam={18} />Nova ficha</button>
         return base
-          ? <CabecalhoPagina trilha={[...base, { rotulo: 'Treinos' }]} titulo={`Treinos de ${aluna.nome}`} subtitulo="Fichas de treino. Só uma fica ativa por vez." acoes={nova} />
+          ? <CabecalhoPagina trilha={[...base, { rotulo: 'Treinos' }]} titulo={`Treinos de ${aluna.nome}`} subtitulo="Uma ficha principal (a rotina) e, se quiser, um treino alternativo para viagens, férias ou semanas fora da rotina." acoes={nova} />
           : <><Voltar onClick={onVoltar} rotulo="Alunas" /><div className="topo"><h3 style={{ margin: 0 }}>Fichas de {aluna.nome}</h3>{nova}</div></>
       })()}
       {msg && <p className="erro">{msg}</p>}
@@ -164,7 +178,8 @@ export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }
         <div key={f.id} className={'card' + (f.arquivada_em ? ' off' : '')}>
           <div className="topo">
             <strong>{f.nome}</strong>
-            {f.ativa && <Etiqueta tipo="sucesso">Ativa</Etiqueta>}
+            {f.ativa && <Etiqueta tipo="sucesso">Principal</Etiqueta>}
+            {f.opcional && <Etiqueta tipo="neutra">Treino alternativo</Etiqueta>}
             {f.arquivada_em && <Etiqueta>Arquivada</Etiqueta>}
           </div>
           {f.objetivo && <div className="muted">{f.objetivo}</div>}
@@ -182,13 +197,15 @@ export default function Fichas({ aluna, onVoltar, trilha, criarAoAbrir = false }
           )}
           <div className="acoes-cartao">
             <button className="btn sm" onClick={() => setEditar(f)}>Abrir treinos</button>
-            {!f.ativa && !f.arquivada_em && <button className="btn sec sm" onClick={() => ativar(f)}>Ativar</button>}
+            {!f.ativa && !f.arquivada_em && <button className="btn sec sm" onClick={() => ativar(f)}>Ativar como principal</button>}
             {f.arquivada_em && <button className="btn sec sm" onClick={() => mudar(f, { arquivada_em: null })}>Restaurar</button>}
             {!f.arquivada_em && <button className="btn fantasma sm" onClick={() => setRenovar({ id: f.id, semanas: VALIDADE_PADRAO_SEMANAS })}>Alterar validade</button>}
             <Menu rotulo={`Mais ações para ${f.nome}`} itens={[
               { rotulo: 'Duplicar ou copiar para outra aluna', onClick: () => { setDup({ ...f, novoNome: '', semanas: VALIDADE_PADRAO_SEMANAS }); setDestino(aluna.id); setOk('') } },
+              { rotulo: 'Usar como treino alternativo', onClick: () => usarComoAlternativa(f), oculto: f.ativa || f.opcional || !!f.arquivada_em },
+              { rotulo: 'Desativar treino alternativo', onClick: () => { setOk(''); mudar(f, { opcional: false }) }, oculto: !f.opcional },
               { rotulo: 'Desativar ficha', onClick: () => mudar(f, { ativa: false }), oculto: !f.ativa },
-              { rotulo: 'Arquivar ficha', onClick: () => mudar(f, { arquivada_em: new Date().toISOString(), ativa: false }), oculto: !!f.arquivada_em },
+              { rotulo: 'Arquivar ficha', onClick: () => mudar(f, { arquivada_em: new Date().toISOString(), ativa: false, opcional: false }), oculto: !!f.arquivada_em },
             ]} />
           </div>
         </div>
