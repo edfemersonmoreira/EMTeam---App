@@ -11,6 +11,7 @@ import './along.css'
 import { WHATSAPP } from './config'
 import Questionario from './Questionario'
 import TreinoAlternativo from './TreinoAlternativo'
+import CargasRetroativas from './CargasRetroativas'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
@@ -30,6 +31,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
   const [feitosHoje, setFeitosHoje] = useState({})
   const [sessoesDia, setSessoesDia] = useState({})   // sessões concluídas por dia (para o check retroativo)
   const [check, setCheck] = useState(null)          // dia da semana aberto na janela de check retroativo
+  const [retro, setRetro] = useState(null)          // { treino, data, sessao }: preenchendo as cargas de um dia que já passou
   const [mes, setMes] = useState(0)
   const [ultimoId, setUltimoId] = useState(null)
   const [escolher, setEscolher] = useState(false)
@@ -114,6 +116,10 @@ export default function Aluna({ perfil, visualizacao = false }) {
 
   if (exec) {
     return <Executar treino={exec} perfil={perfil} visualizacao={visualizacao} onSair={() => { setExec(null); setEscolher(false); if (tela === 'alternativo') setTela('home'); carregar() }} />
+  }
+  if (retro) {
+    return <main><CargasRetroativas treino={retro.treino} data={retro.data} sessao={retro.sessao} perfil={perfil}
+      onVoltar={() => setRetro(null)} onSalvo={() => { setRetro(null); carregar() }} /></main>
   }
   if (tela === 'aerobico') {
     return <main><AerobicoAluna perfil={perfil} onVoltar={() => { setTela('home'); carregar() }} /></main>
@@ -289,6 +295,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
       {check && (
         <CheckRetroativo dia={check} treinos={treinos} perfil={perfil}
           onFechar={() => setCheck(null)} onFazer={t => { setCheck(null); setExec(t) }}
+          onPreencher={(t, sessao) => { setCheck(null); setRetro({ treino: t, data: check.data, sessao }) }}
           onMudou={() => { setCheck(null); carregar() }} />
       )}
       <div className="legenda">
@@ -364,11 +371,18 @@ export default function Aluna({ perfil, visualizacao = false }) {
 // Check retroativo: a aluna treinou num dia desta semana e esqueceu de registrar no app. Marca o dia como feito
 // (uma sessão concluída naquele dia, sem cargas, marcada como "retroativo"), ou desfaz um check marcado por engano.
 // Só dias que já passaram na semana atual (segunda a domingo); a semana anterior não muda mais.
-function CheckRetroativo({ dia, treinos, perfil, onFechar, onFazer, onMudou }) {
+function CheckRetroativo({ dia, treinos, perfil, onFechar, onFazer, onMudou, onPreencher }) {
   const sugerido = dia.t || treinos[0] || null
   const [treinoId, setTreinoId] = useState(sugerido ? sugerido.id : '')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [series, setSeries] = useState({})   // checks retroativos: quantas séries têm registradas
+  useEffect(() => {
+    dia.sessoes.filter(x => x.retroativo).forEach(x => {
+      supabase.from('registros_series').select('id', { count: 'exact', head: true }).eq('sessao_id', x.id)
+        .then(({ count, error }) => { if (!error) setSeries(m => ({ ...m, [x.id]: count || 0 })) })
+    })
+  }, [dia])
   useEffect(() => {
     const f = e => { if (e.key === 'Escape') onFechar() }
     document.addEventListener('keydown', f)
@@ -406,8 +420,13 @@ function CheckRetroativo({ dia, treinos, perfil, onFechar, onFazer, onMudou }) {
               <div key={x.id} className="ck-feito">
                 <span className="ck-ok"><Icone nome="check" tam={16} /></span>
                 <span className="grow"><strong>{x.treino_nome || 'Treino'}</strong>
-                  <span className="muted bl">{x.retroativo ? 'Marcado depois, sem cargas registradas' : 'Feito pelo app'}</span></span>
-                {x.retroativo && <button type="button" className="btn sec sm" disabled={salvando} onClick={() => desfazer(x)}>Desfazer</button>}
+                  <span className="muted bl">{!x.retroativo ? 'Feito pelo app' : series[x.id] ? `Marcado depois, com ${series[x.id]} ${series[x.id] === 1 ? 'série registrada' : 'séries registradas'}` : 'Marcado depois, sem cargas registradas'}</span></span>
+                {x.retroativo && (
+                  <span className="ck-botoes">
+                    <button type="button" className="btn sec sm" disabled={salvando} onClick={() => onPreencher(treinos.find(t => t.id === x.treino_id) || { id: x.treino_id, nome: x.treino_nome }, x)}>{series[x.id] ? 'Editar cargas' : 'Preencher cargas'}</button>
+                    <button type="button" className="btn sec sm" disabled={salvando} onClick={() => desfazer(x)}>Desfazer</button>
+                  </span>
+                )}
               </div>
             ))}
             {erro && <p className="erro">{erro}</p>}
@@ -426,7 +445,9 @@ function CheckRetroativo({ dia, treinos, perfil, onFechar, onFazer, onMudou }) {
             {erro && <p className="erro">{erro}</p>}
             <button type="button" className="btn ck-largo" disabled={!escolhido || salvando} aria-busy={salvando} onClick={marcar}>
               <Icone nome="check" tam={18} />{salvando ? 'Marcando…' : `Marcar ${escolhido ? escolhido.nome : 'treino'} como feito`}</button>
-            <p className="muted pequeno ck-nota">Fica registrado como feito neste dia, sem as cargas. Para registrar cargas, faça o treino agora.</p>
+            <button type="button" className="btn sec ck-largo" disabled={!escolhido || salvando} onClick={() => onPreencher(escolhido, null)}>
+              <Icone nome="lapiz" tam={18} />Marcar e preencher as cargas</button>
+            <p className="muted pequeno ck-nota">Marcar só o check conta o treino como feito neste dia, sem cargas. Preenchendo, as cargas entram no seu histórico neste dia.</p>
             <div className="ck-acoes">
               {escolhido && <button type="button" className="link-texto" onClick={() => onFazer(escolhido)}>Fazer o treino agora</button>}
               <button type="button" className="link-texto" onClick={onFechar}>Cancelar</button>

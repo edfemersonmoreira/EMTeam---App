@@ -213,7 +213,7 @@ export default function Historico({ alunaId, titulo, onVoltar, trilha }) {
                 return (
                   <button key={s.id} className="linha-ex" onClick={() => setSessaoSel(s.id)}>
                     <span className="num cat-ico"><Icone nome="dumbbell" tam={16} /></span>
-                    <span className="grow"><strong>{s.treino_nome || 'Treino'}</strong><span className="muted bl">{quando}{s.retroativo ? ' · marcado depois, sem cargas' : dur ? ` · ${dur}` : ''}</span></span>
+                    <span className="grow"><strong>{s.treino_nome || 'Treino'}</strong><span className="muted bl">{quando}{s.retroativo ? ' · marcado depois' : dur ? ` · ${dur}` : ''}</span></span>
                     <span className="muted">Resumo</span>
                     <Icone nome="chevron" tam={16} />
                   </button>

@@ -180,7 +180,7 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
       <p className="muted resumo-quando">
         {data}{sessao.retroativo ? null : <>{fim && <> · <span className="sem-quebra">{hora(sessao.iniciada_em)} às {hora(fim)}</span></>}{duracao && <> · <span className="sem-quebra">{duracao}</span></>}</>}
       </p>
-      {sessao.retroativo && <p className="retroativo-aviso">Marcado como feito depois, pela aluna: o treino foi feito neste dia, mas sem registro de cargas no app.</p>}
+      {sessao.retroativo && <p className="retroativo-aviso">Marcado como feito depois, pela aluna: o treino foi feito neste dia, mas não foi registrado durante a execução. As cargas abaixo, se houver, foram preenchidas depois.</p>}
 
       {destaques.length > 0 && <Destaque lista={destaques} />}
 
