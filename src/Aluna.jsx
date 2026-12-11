@@ -14,7 +14,7 @@ import TreinoAlternativo from './TreinoAlternativo'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
-import { proximoTreino, quandoTexto } from './agendaUtil'
+import { proximoTreino, quandoTexto, feitoAdiantado, quandoFoi } from './agendaUtil'
 
 const ABREV = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const chaveDia = d => d.toLocaleDateString('sv-SE')
@@ -141,6 +141,10 @@ export default function Aluna({ perfil, visualizacao = false }) {
     ? (temPlano ? !!feitosHoje[treinoHoje.id] : treinos.some(t => feitosHoje[t.id]))
     : false
 
+  // Treino de hoje que a aluna já adiantou (feito antes de hoje, depois da última vez em que estava programado):
+  // não aparece de novo como pendente; a tela oferece o próximo treino ainda não feito, para quem quiser treinar.
+  const adiantadoEm = temPlano && treinoHoje && !concluidoHoje ? feitoAdiantado(treinos, treinoHoje, hoje0, feitosPorTreino) : null
+
   const iniSemana = new Date(hoje0.getFullYear(), hoje0.getMonth(), hoje0.getDate() - ((hoje0.getDay() + 6) % 7))
   const semana = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(iniSemana.getFullYear(), iniSemana.getMonth(), iniSemana.getDate() + i)
@@ -185,6 +189,25 @@ export default function Aluna({ perfil, visualizacao = false }) {
           <h3 className="titulo-descanso"><Icone nome="descanso" tam={20} />Hoje é dia de descanso</h3>
           <p className="muted">{prox ? 'Aproveite para recuperar! ' : ''}Quer treinar mesmo assim? Toque em um dia da semana abaixo ou escolha um treino.</p>
         </div>
+      </div>
+    )
+  } else if (ficha && treinoHoje && adiantadoEm) {
+    const p0 = proximoTreino(treinos, hoje0, feitosPorTreino)
+    const prox = p0 && p0.treino.id !== treinoHoje.id ? p0 : null   // ficha com um treino só: não oferece o mesmo de novo
+    bloco = (
+      <div className="bloco calmo dia-descanso adiantado">
+        <div className="data topo-cat"><span>Hoje, {diaNome}</span><CategoriaTreino categoria={treinoHoje.categoria} /></div>
+        <h3 className="titulo-descanso"><Icone nome="check" tam={20} />Treino de hoje já feito</h3>
+        <p className="muted">Você adiantou o {treinoHoje.nome} {quandoFoi(adiantadoEm, hoje0)}. Hoje pode descansar.</p>
+        {prox && (
+          <div className="proximo">
+            <div className="data topo-cat"><span>Quer treinar mesmo assim?</span><CategoriaTreino categoria={prox.treino.categoria} /></div>
+            <h3>{prox.treino.nome}</h3>
+            <p className="prox-quando">Próximo treino ainda não feito, previsto para {quandoTexto(prox.data, prox.emDias)}.</p>
+            <button className="btn" onClick={() => setExec(prox.treino)}><Icone nome="play" tam={18} />Fazer {prox.treino.nome} hoje</button>
+          </div>
+        )}
+        <button type="button" className="link-texto" onClick={() => setExec(treinoHoje)}>Refazer {treinoHoje.nome}</button>
       </div>
     )
   } else if (ficha && treinoHoje) {

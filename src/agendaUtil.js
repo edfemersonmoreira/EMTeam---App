@@ -38,3 +38,27 @@ export function quandoTexto(data, emDias) {
   const dia = data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
   return emDias < 7 ? `${semana} (${dia})` : `${semana}, ${dia}`
 }
+
+// Treino de hoje já feito antes (adiantado): mesma regra da prévia do dia de descanso. Ele conta como feito se foi
+// concluído antes de hoje e depois da última vez em que estava programado (até 7 dias atrás).
+// Devolve a data da conclusão adiantada (a mais recente) ou null. Conclusões de hoje não entram (são "concluído hoje").
+export function feitoAdiantado(treinos, treino, hoje = new Date(), feitos = {}) {
+  if (!treino) return null
+  const lista = treinos || []
+  const h = zerar(hoje)
+  let anterior = null
+  for (let j = 1; j <= 7; j++) { const d = somar(h, -j); if (treinoDoDia(lista, d) === treino) { anterior = d; break } }
+  const datas = (feitos[treino.id] || []).map(x => new Date(x)).filter(x => {
+    const d = zerar(x)
+    return d < h && (!anterior || d > anterior)
+  })
+  if (!datas.length) return null
+  return datas.reduce((a, b) => (b > a ? b : a))
+}
+
+// "ontem" ou "quinta-feira (10/12)"
+export function quandoFoi(data, hoje = new Date()) {
+  const dias = Math.round((zerar(hoje) - zerar(data)) / 864e5)
+  if (dias === 1) return 'ontem'
+  return `${data.toLocaleDateString('pt-BR', { weekday: 'long' })} (${data.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})`
+}

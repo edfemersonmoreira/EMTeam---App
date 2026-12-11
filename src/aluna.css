@@ -189,3 +189,10 @@ table.hist tr:last-child td { border-bottom: 0; }
 .alt-corpo .linha-prev { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--borda); color: var(--txt); }
 .alt-corpo .linha-prev:last-child { border-bottom: 0; }
 .alt-corpo .linha-prev strong { flex: none; font-variant-numeric: tabular-nums; }
+
+/* Treino de hoje já adiantado: aviso em tom calmo e o próximo treino não feito como opção */
+.bloco.calmo.adiantado .titulo-descanso { margin: 6px 0 4px; font-size: var(--t-lg); }
+.bloco.calmo.adiantado > p.muted { margin: 0; }
+.bloco.calmo.adiantado .proximo { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--borda2); }
+.bloco.calmo.adiantado .proximo .btn { margin-top: 4px; }
+.bloco.calmo.adiantado > .link-texto { display: block; margin: 12px auto 0; }
