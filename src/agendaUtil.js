@@ -2,12 +2,16 @@
 // Usa a mesma regra da tela inicial: em cada dia vale o primeiro treino da ficha marcado para aquele dia da semana.
 //  - Procura a partir de amanhã, dia a dia (até 14 dias), sem presumir que será no dia seguinte.
 //  - Pula um treino que a aluna já fez antecipadamente: se ele foi concluído depois da última vez em que estava
-//    programado (e até hoje), aquela ocorrência já foi feita e não aparece como próxima.
+//    programado (e até hoje) NA MESMA SEMANA, aquela ocorrência já foi feita e não aparece como próxima.
+//  - Semanas não se misturam: a semana vai de segunda a domingo e termina no fim do domingo. O que foi feito numa
+//    semana nunca conta para a seguinte, e treino que ficou por fazer não é oferecido depois (segue o planejado).
 //  - Sem treino programado em nenhum dia, devolve null (a tela mostra só o descanso, sem inventar nada).
 
 const zerar = d => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 const somar = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const treinoDoDia = (treinos, d) => treinos.find(t => (t.dias || []).includes(d.getDay())) || null
+// Segunda-feira da semana de d (semana de segunda a domingo, como o calendário da tela inicial)
+export const inicioDaSemana = d => somar(zerar(d), -((d.getDay() + 6) % 7))
 
 // feitos: { [treino_id]: [datas de conclusão (Date ou ISO)] }
 export function proximoTreino(treinos, hoje = new Date(), feitos = {}) {
@@ -21,9 +25,10 @@ export function proximoTreino(treinos, hoje = new Date(), feitos = {}) {
     // última vez em que este treino estava programado antes deste dia
     let anterior = null
     for (let j = 1; j <= 7; j++) { const d = somar(dia, -j); if (treinoDoDia(lista, d) === t) { anterior = d; break } }
+    const semana = inicioDaSemana(dia)
     const feitoAntes = (feitos[t.id] || []).some(x => {
       const d = zerar(new Date(x))
-      return d <= h && (!anterior || d > anterior)
+      return d <= h && d >= semana && (!anterior || d > anterior)
     })
     if (feitoAntes) continue
     return { treino: t, data: dia, emDias: k }
@@ -40,7 +45,7 @@ export function quandoTexto(data, emDias) {
 }
 
 // Treino de hoje já feito antes (adiantado): mesma regra da prévia do dia de descanso. Ele conta como feito se foi
-// concluído antes de hoje e depois da última vez em que estava programado (até 7 dias atrás).
+// concluído antes de hoje, na mesma semana (segunda a domingo) e depois da última vez em que estava programado.
 // Devolve a data da conclusão adiantada (a mais recente) ou null. Conclusões de hoje não entram (são "concluído hoje").
 export function feitoAdiantado(treinos, treino, hoje = new Date(), feitos = {}) {
   if (!treino) return null
@@ -48,9 +53,10 @@ export function feitoAdiantado(treinos, treino, hoje = new Date(), feitos = {}) 
   const h = zerar(hoje)
   let anterior = null
   for (let j = 1; j <= 7; j++) { const d = somar(h, -j); if (treinoDoDia(lista, d) === treino) { anterior = d; break } }
+  const semana = inicioDaSemana(h)
   const datas = (feitos[treino.id] || []).map(x => new Date(x)).filter(x => {
     const d = zerar(x)
-    return d < h && (!anterior || d > anterior)
+    return d < h && d >= semana && (!anterior || d > anterior)
   })
   if (!datas.length) return null
   return datas.reduce((a, b) => (b > a ? b : a))
