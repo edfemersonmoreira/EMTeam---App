@@ -108,7 +108,7 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
   useEffect(() => {
     let vivo = true
     ;(async () => {
-      const s = await supabase.from('sessoes').select('id, aluna_id, treino_id, treino_nome, iniciada_em, finalizada_em, cansaco, observacao').eq('id', sessaoId).single()
+      const s = await supabase.from('sessoes').select('*').eq('id', sessaoId).single()
       if (s.error) return vivo && setMsg(mensagemErro(s.error))
       const r = await supabase.from('registros_principais').select('exercicio_id, carga_kg, repeticoes, concluida').eq('sessao_id', sessaoId)
       if (r.error) return vivo && setMsg(mensagemErro(r.error))
@@ -178,8 +178,9 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
     <section className="resumo" aria-label={`Resumo de ${nome}`}>
       {topo}
       <p className="muted resumo-quando">
-        {data}{fim && <> · <span className="sem-quebra">{hora(sessao.iniciada_em)} às {hora(fim)}</span></>}{duracao && <> · <span className="sem-quebra">{duracao}</span></>}
+        {data}{sessao.retroativo ? null : <>{fim && <> · <span className="sem-quebra">{hora(sessao.iniciada_em)} às {hora(fim)}</span></>}{duracao && <> · <span className="sem-quebra">{duracao}</span></>}</>}
       </p>
+      {sessao.retroativo && <p className="retroativo-aviso">Marcado como feito depois, pela aluna: o treino foi feito neste dia, mas sem registro de cargas no app.</p>}
 
       {destaques.length > 0 && <Destaque lista={destaques} />}
 

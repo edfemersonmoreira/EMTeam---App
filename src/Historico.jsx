@@ -79,7 +79,7 @@ export default function Historico({ alunaId, titulo, onVoltar, trilha }) {
   // Treinos realizados: só leitura das sessões finalizadas (o resumo é calculado a partir dos registros já salvos)
   useEffect(() => {
     if (aba !== 'treinos' || sessoes) return
-    supabase.from('sessoes').select('id, treino_nome, iniciada_em, finalizada_em')
+    supabase.from('sessoes').select('id, treino_nome, iniciada_em, finalizada_em, retroativo')
       .eq('aluna_id', alunaId).not('finalizada_em', 'is', null)
       .order('finalizada_em', { ascending: false }).limit(60)
       .then(({ data, error }) => { if (error) setMsg(mensagemErro(error)); else setSessoes(data || []) })
@@ -213,7 +213,7 @@ export default function Historico({ alunaId, titulo, onVoltar, trilha }) {
                 return (
                   <button key={s.id} className="linha-ex" onClick={() => setSessaoSel(s.id)}>
                     <span className="num cat-ico"><Icone nome="dumbbell" tam={16} /></span>
-                    <span className="grow"><strong>{s.treino_nome || 'Treino'}</strong><span className="muted bl">{quando}{dur ? ` · ${dur}` : ''}</span></span>
+                    <span className="grow"><strong>{s.treino_nome || 'Treino'}</strong><span className="muted bl">{quando}{s.retroativo ? ' · marcado depois, sem cargas' : dur ? ` · ${dur}` : ''}</span></span>
                     <span className="muted">Resumo</span>
                     <Icone nome="chevron" tam={16} />
                   </button>

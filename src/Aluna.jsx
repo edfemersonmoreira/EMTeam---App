@@ -28,6 +28,8 @@ export default function Aluna({ perfil, visualizacao = false }) {
   const [treinos, setTreinos] = useState([])
   const [feitos, setFeitos] = useState({})
   const [feitosHoje, setFeitosHoje] = useState({})
+  const [sessoesDia, setSessoesDia] = useState({})   // sessões concluídas por dia (para o check retroativo)
+  const [check, setCheck] = useState(null)          // dia da semana aberto na janela de check retroativo
   const [mes, setMes] = useState(0)
   const [ultimoId, setUltimoId] = useState(null)
   const [escolher, setEscolher] = useState(false)
@@ -70,18 +72,19 @@ export default function Aluna({ perfil, visualizacao = false }) {
     const iniMes = new Date(hoje0.getFullYear(), hoje0.getMonth(), 1)
     const iniSemana = new Date(hoje0.getFullYear(), hoje0.getMonth(), hoje0.getDate() - ((hoje0.getDay() + 6) % 7))
     const desde = (iniMes < iniSemana ? iniMes : iniSemana).toISOString()
-    const s = await supabase.from('sessoes').select('treino_id, finalizada_em')
+    const s = await supabase.from('sessoes').select('id, treino_id, treino_nome, finalizada_em, retroativo')
       .eq('aluna_id', perfil.id).not('finalizada_em', 'is', null).gte('finalizada_em', desde)
     if (s.error) return setMsg(mensagemErro(s.error))
-    const fd = {}, fh = {}
+    const fd = {}, fh = {}, sd = {}
     let n = 0
     ;(s.data || []).forEach(x => {
       const d = new Date(x.finalizada_em)
       fd[chaveDia(d)] = true
+      ;(sd[chaveDia(d)] || (sd[chaveDia(d)] = [])).push(x)
       if (chaveDia(d) === chaveDia(new Date()) && x.treino_id) fh[x.treino_id] = true
       if (d >= iniMes) n++
     })
-    setFeitos(fd); setFeitosHoje(fh); setMes(n)
+    setFeitos(fd); setFeitosHoje(fh); setMes(n); setSessoesDia(sd)
 
     // Treinos concluídos nos últimos 8 dias: um treino já feito antes do dia programado não aparece como próximo
     const recentes = await supabase.from('sessoes').select('treino_id, finalizada_em')
@@ -153,7 +156,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
     const feito = !!feitos[chaveDia(d)]
     const eHoje = chaveDia(d) === chaveDia(hoje0)
     const estado = estadoDoDia({ feito, programado: !!t, passado: d < hoje0 })
-    return { i, dow, t, estado, eHoje }
+    return { i, dow, t, estado, eHoje, data: d, passado: d < hoje0, sessoes: sessoesDia[chaveDia(d)] || [] }
   })
 
   const diaNome = hoje0.toLocaleDateString('pt-BR', { weekday: 'long' })
@@ -267,9 +270,11 @@ export default function Aluna({ perfil, visualizacao = false }) {
           const icone = cat ? cat.icone : 'dumbbell'
           const rot = d.estado === 'feito' ? 'feito' : d.estado === 'falta' ? 'não realizado' : d.estado === 'plan' ? 'programado' : 'sem treino programado'
           return (
-            <button key={d.i} disabled={!d.t} onClick={() => d.t && setExec(d.t)}
+            // Dias que já passaram nesta semana abrem o check retroativo (marcar como feito / ver o que foi feito);
+            // hoje e os próximos dias continuam abrindo o treino.
+            <button key={d.i} disabled={!d.t && !d.passado} onClick={() => (d.passado ? setCheck(d) : d.t && setExec(d.t))}
               className={`dia-sem ${d.estado}${d.eHoje ? ' hoje' : ''}`}
-              aria-label={`${ABREV[d.dow]}${d.t ? ', ' + d.t.nome : ''}, ${rot}`}>
+              aria-label={`${ABREV[d.dow]}${d.t ? ', ' + d.t.nome : ''}, ${rot}${d.sessoes.some(x => x.retroativo) ? ' (marcado depois)' : ''}`}>
               <span className="bola">
                 {d.estado === 'feito' && <Icone nome={cat ? cat.icone : 'check'} tam={16} />}
                 {(d.estado === 'plan' || d.estado === 'falta') && <Icone nome={icone} tam={16} />}
@@ -281,6 +286,11 @@ export default function Aluna({ perfil, visualizacao = false }) {
           )
         })}
       </div>
+      {check && (
+        <CheckRetroativo dia={check} treinos={treinos} perfil={perfil}
+          onFechar={() => setCheck(null)} onFazer={t => { setCheck(null); setExec(t) }}
+          onMudou={() => { setCheck(null); carregar() }} />
+      )}
       <div className="legenda">
         <span><i className="pt plan" />Programado</span>
         <span><i className="pt feito" />Feito</span>
@@ -348,5 +358,82 @@ export default function Aluna({ perfil, visualizacao = false }) {
       )}
       </div>
     </main>
+  )
+}
+
+// Check retroativo: a aluna treinou num dia desta semana e esqueceu de registrar no app. Marca o dia como feito
+// (uma sessão concluída naquele dia, sem cargas, marcada como "retroativo"), ou desfaz um check marcado por engano.
+// Só dias que já passaram na semana atual (segunda a domingo); a semana anterior não muda mais.
+function CheckRetroativo({ dia, treinos, perfil, onFechar, onFazer, onMudou }) {
+  const sugerido = dia.t || treinos[0] || null
+  const [treinoId, setTreinoId] = useState(sugerido ? sugerido.id : '')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    const f = e => { if (e.key === 'Escape') onFechar() }
+    document.addEventListener('keydown', f)
+    return () => document.removeEventListener('keydown', f)
+  }, [onFechar])
+  const nomeDia = dia.data.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })
+  const escolhido = treinos.find(t => t.id === treinoId) || null
+
+  async function marcar() {
+    if (!escolhido) return
+    setSalvando(true); setErro('')
+    const quando = new Date(dia.data.getFullYear(), dia.data.getMonth(), dia.data.getDate(), 12).toISOString()
+    const { error } = await supabase.from('sessoes').insert({
+      aluna_id: perfil.id, treino_id: escolhido.id, treino_nome: escolhido.nome, iniciada_em: quando, finalizada_em: quando, retroativo: true,
+    })
+    setSalvando(false)
+    if (error) return setErro(mensagemErro(error))
+    onMudou()
+  }
+  async function desfazer(sessao) {
+    setSalvando(true); setErro('')
+    const { error } = await supabase.from('sessoes').delete().eq('id', sessao.id).eq('retroativo', true)
+    setSalvando(false)
+    if (error) return setErro(mensagemErro(error))
+    onMudou()
+  }
+
+  return (
+    <div className="ck-fundo" onClick={e => { if (e.target === e.currentTarget) onFechar() }}>
+      <div className="ck card" role="dialog" aria-modal="true" aria-labelledby="t-ck">
+        <h3 id="t-ck">{nomeDia.charAt(0).toUpperCase() + nomeDia.slice(1)}</h3>
+        {dia.sessoes.length > 0 ? (
+          <>
+            {dia.sessoes.map(x => (
+              <div key={x.id} className="ck-feito">
+                <span className="ck-ok"><Icone nome="check" tam={16} /></span>
+                <span className="grow"><strong>{x.treino_nome || 'Treino'}</strong>
+                  <span className="muted bl">{x.retroativo ? 'Marcado depois, sem cargas registradas' : 'Feito pelo app'}</span></span>
+                {x.retroativo && <button type="button" className="btn sec sm" disabled={salvando} onClick={() => desfazer(x)}>Desfazer</button>}
+              </div>
+            ))}
+            {erro && <p className="erro">{erro}</p>}
+            <button type="button" className="btn sec ck-largo" onClick={onFechar}>Fechar</button>
+          </>
+        ) : (
+          <>
+            <p className="muted">{dia.t ? `Era dia do ${dia.t.nome}. ` : 'Era dia de descanso. '}Você treinou neste dia e esqueceu de registrar no app?</p>
+            {treinos.length > 1 && (
+              <label className="campo-rotulo">Treino feito
+                <select value={treinoId} onChange={e => setTreinoId(e.target.value)}>
+                  {treinos.map(t => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                </select>
+              </label>
+            )}
+            {erro && <p className="erro">{erro}</p>}
+            <button type="button" className="btn ck-largo" disabled={!escolhido || salvando} aria-busy={salvando} onClick={marcar}>
+              <Icone nome="check" tam={18} />{salvando ? 'Marcando…' : `Marcar ${escolhido ? escolhido.nome : 'treino'} como feito`}</button>
+            <p className="muted pequeno ck-nota">Fica registrado como feito neste dia, sem as cargas. Para registrar cargas, faça o treino agora.</p>
+            <div className="ck-acoes">
+              {escolhido && <button type="button" className="link-texto" onClick={() => onFazer(escolhido)}>Fazer o treino agora</button>}
+              <button type="button" className="link-texto" onClick={onFechar}>Cancelar</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   )
 }

@@ -75,7 +75,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
     const desde = new Date(Date.now() - JANELA_CONCLUIDOS_DIAS * 86400000).toISOString()
     const [p, s, a, f, ex, m, al] = await Promise.all([
       supabase.from('profiles').select('id, nome, ativa, avatar_url').eq('papel', 'aluna').order('nome'),
-      supabase.from('sessoes').select('id, aluna_id, treino_nome, finalizada_em, cansaco, observacao')
+      supabase.from('sessoes').select('id, aluna_id, treino_nome, finalizada_em, cansaco, observacao, retroativo')
         .not('finalizada_em', 'is', null).gte('finalizada_em', desde).order('finalizada_em', { ascending: false }).limit(200),
       supabase.from('aerobico_registros').select('id, aluna_id, modalidade, finalizada_em, duracao_seg, pse')
         .eq('status', 'finalizada').not('finalizada_em', 'is', null).gte('finalizada_em', desde).order('finalizada_em', { ascending: false }).limit(200),

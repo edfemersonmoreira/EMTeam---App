@@ -47,7 +47,7 @@ export function agruparConcluidos(sessoes, aero, nomes) {
   }
   // Treinos: guarda o maior cansaço informado no dia e as observações para o treinador
   ;(sessoes || []).forEach(s => {
-    const g = juntar('treino', s, s.treino_nome)
+    const g = juntar('treino', s, s.retroativo ? `${s.treino_nome || 'Treino'} (marcado depois, sem cargas)` : s.treino_nome)
     if (!g) return
     if (s.cansaco) g.cansaco = Math.max(g.cansaco || 0, s.cansaco)
     if (s.observacao && s.observacao.trim()) (g.observacoes || (g.observacoes = [])).push(s.observacao.trim())

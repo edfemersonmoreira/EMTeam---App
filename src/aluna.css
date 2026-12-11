@@ -196,3 +196,16 @@ table.hist tr:last-child td { border-bottom: 0; }
 .bloco.calmo.adiantado .proximo { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--borda2); }
 .bloco.calmo.adiantado .proximo .btn { margin-top: 4px; }
 .bloco.calmo.adiantado > .link-texto { display: block; margin: 12px auto 0; }
+
+/* Check retroativo (dia que já passou nesta semana): janela por cima da tela inicial */
+.ck-fundo { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: rgb(0 0 0 / .55); }
+.ck { width: min(460px, 100%); margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.ck h3 { margin: 0; }
+.ck p { margin: 0; }
+.ck select { margin: 4px 0 0; }
+.ck-largo { width: 100%; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ck-nota { text-align: center; }
+.ck-acoes { display: flex; justify-content: space-between; gap: 12px; }
+.ck-feito { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--r-sm); }
+.ck-ok { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--verde); color: var(--sobre-verde); }
+@media (min-width: 600px) { .ck-fundo { align-items: center; } }
