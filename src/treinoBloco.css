@@ -196,3 +196,6 @@
 .chk-linha { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: var(--t-sm); cursor: pointer; }
 .chk-linha input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--verde); }
 .subst-hist { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px !important; padding-top: 8px; border-top: 1px solid var(--borda); }
+.subst-lista button.on { border-color: var(--verde2); background: rgb(var(--acento-rgb) / .10); }
+/* Menu ⋯ aberto no cabeçalho de um dia (inclusive recolhido): a lista não pode ficar recortada nem por baixo do dia seguinte */
+.treino-bloco:has(.treino-cab .menu-lista) { overflow: visible; position: relative; z-index: 6; }

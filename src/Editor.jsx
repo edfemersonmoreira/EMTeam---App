@@ -287,7 +287,7 @@ function Item({ it, i, rotulo, cats, onMove, onRemove, onDuplicar, onSubstituir,
 }
 
 // Um dia de treino: container próprio, com cabeçalho em destaque, exercícios identificados pela letra do dia e ações dentro do mesmo bloco
-function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino, onChange, onGerenciar, aberto, onAlternar }) {
+function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino, onChange, onGerenciar, aberto, onAlternar, onMover, onTrocar, primeiro = false, ultimo = false, unico = false }) {
   const items = [...(treino.treino_exercicios || [])].sort((a, b) => a.ordem - b.ordem)
   const [modo, setModo] = useState(null)
   const [comando, setComando] = useState(null)   // { aberto, n }: recolher ou expandir todos os exercícios do dia
@@ -516,6 +516,9 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
           <Menu rotulo={`Mais ações para ${treino.nome}`} itens={[
             { rotulo: 'Recolher todos os exercícios', onClick: () => setComando(c => ({ aberto: false, n: (c?.n || 0) + 1 })), oculto: !aberto || items.length < 2 },
             { rotulo: 'Expandir todos os exercícios', onClick: () => setComando(c => ({ aberto: true, n: (c?.n || 0) + 1 })), oculto: !aberto || items.length < 2 },
+            { rotulo: 'Mover para cima', onClick: () => onMover(-1), oculto: primeiro },
+            { rotulo: 'Mover para baixo', onClick: () => onMover(1), oculto: ultimo },
+            { rotulo: 'Trocar com outro treino…', onClick: onTrocar, oculto: unico },
             { rotulo: 'Duplicar treino', onClick: duplicarTreino },
             { rotulo: 'Excluir treino', onClick: excluirTreino, perigo: true },
           ]} />
@@ -647,6 +650,52 @@ function TreinoCard({ treino, letra, proximaOrdem, biblioteca, cats, catsTreino,
   )
 }
 
+const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+const diasTexto = dias => ((dias || []).length ? [...dias].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DIAS_CURTOS[d]).join(', ') : 'sem dia definido')
+
+// Escolha do outro treino para a troca completa, com o resultado descrito antes de confirmar
+function TrocarTreino({ treino, treinos, onFechar, onTrocar }) {
+  const [outro, setOutro] = useState(null)
+  useEffect(() => {
+    const f = e => { if (e.key === 'Escape') onFechar() }
+    document.addEventListener('keydown', f)
+    return () => document.removeEventListener('keydown', f)
+  }, [onFechar])
+  const idx = treinos.findIndex(t => t.id === treino.id)
+  const la = letraDoTreino(treino, idx)
+  const io = outro ? treinos.findIndex(t => t.id === outro.id) : -1
+  const lo = outro ? letraDoTreino(outro, io) : ''
+  return (
+    <div className="subst-fundo" onClick={e => { if (e.target === e.currentTarget) onFechar() }}>
+      <div className="subst card" role="dialog" aria-modal="true" aria-labelledby="t-troca">
+        <div className="subst-cab">
+          <h3 id="t-troca">Trocar {treino.nome} com…</h3>
+          <button type="button" className="mini icone" onClick={onFechar} aria-label="Fechar"><Icone nome="x" tam={16} /></button>
+        </div>
+        <p className="muted pequeno">Os dois treinos trocam de lugar na lista, de dias da semana e de letra. Os exercícios continuam em cada treino.</p>
+        <div className="subst-lista" role="listbox" aria-label="Treinos da ficha">
+          {treinos.map((t, i) => t.id === treino.id ? null : (
+            <button key={t.id} type="button" role="option" aria-selected={outro?.id === t.id} className={outro?.id === t.id ? 'on' : ''} onClick={() => setOutro(t)}>
+              <strong>{letraDoTreino(t, i)} · {t.nome}</strong><span className="muted pequeno">{diasTexto(t.dias)} · {(t.treino_exercicios || []).length} exercícios</span>
+            </button>
+          ))}
+        </div>
+        {outro && (
+          <div className="subst-resumo">
+            <h4>Depois da troca</h4>
+            <p><strong>{diasTexto(treino.dias)}</strong>: Treino {la} com os exercícios do atual {outro.nome}</p>
+            <p><strong>{diasTexto(outro.dias)}</strong>: Treino {lo} com os exercícios do atual {treino.nome}</p>
+          </div>
+        )}
+        <div className="row wrap">
+          <button type="button" className="btn" disabled={!outro} onClick={() => onTrocar(outro)}>Trocar</button>
+          <button type="button" className="btn sec" onClick={onFechar}>Cancelar</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // Letra do dia: vem do nome ("Treino B") quando existe; senão, da posição na ficha.
 const letraDoTreino = (t, idx) => {
   const m = /^\s*treino\s+([a-z])\b/i.exec(t.nome || '')
@@ -697,6 +746,8 @@ export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) 
   const [legado, setLegado] = useState(false)
   const [gerenciar, setGerenciar] = useState(false)
   const [msg, setMsg] = useState('')
+  const [trocando, setTrocando] = useState(null)   // treino escolhido para "Trocar com outro treino…"
+  const [okTroca, setOkTroca] = useState('')
 
   async function carregar() {
     let r = await supabase.from('treinos')
@@ -730,6 +781,35 @@ export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) 
     const { data, error } = await supabase.from('treinos').insert({ ficha_id: ficha.id, nome, ordem: treinos.length }).select('id').single()
     if (error) setMsg(mensagemErro(error)); else { setAberto(data.id); carregar() }
   }
+  // Troca completa entre dois treinos da ficha: trocam o lugar na lista, os dias da semana e a letra do nome
+  // ("Treino C" ⇄ "Treino E"); os exercícios ficam com o treino. Ex.: inverter quarta (C) e sexta (E) faz a quarta
+  // continuar sendo o "Treino C", agora com os exercícios do antigo E. O histórico não muda: cada treino feito
+  // continua ligado aos exercícios que foram feitos.
+  async function trocarTreinos(idA, idB) {
+    const lista = [...treinos]
+    const ia = lista.findIndex(t => t.id === idA), ib = lista.findIndex(t => t.id === idB)
+    if (ia < 0 || ib < 0 || ia === ib) return
+    const a = lista[ia], b = lista[ib]
+    const la = letraDoTreino(a, ia), lb = letraDoTreino(b, ib)
+    const comLetra = (nome, l) => String(nome || '').replace(/^(\s*treino\s+)([a-z])\b/i, (m, p) => p + l)
+    ;[lista[ia], lista[ib]] = [b, a]
+    const mudancas = new Map()
+    lista.forEach((t, i) => { if ((t.ordem ?? -1) !== i) mudancas.set(t.id, { ordem: i }) })
+    mudancas.set(a.id, { ...(mudancas.get(a.id) || {}), ordem: ib, dias: b.dias || [], nome: comLetra(a.nome, lb) })
+    mudancas.set(b.id, { ...(mudancas.get(b.id) || {}), ordem: ia, dias: a.dias || [], nome: comLetra(b.nome, la) })
+    setMsg(''); setOkTroca('')
+    for (const [id, campos] of mudancas) {
+      const { error } = await supabase.from('treinos').update(campos).eq('id', id)
+      if (error) { setMsg('Não foi possível concluir a troca: ' + mensagemErro(error) + ' Confira a ordem e os dias dos treinos.'); return carregar() }
+    }
+    setOkTroca(`${comLetra(b.nome, la)} e ${comLetra(a.nome, lb)} trocaram de lugar, de dias da semana e de letra. Os exercícios continuam em cada um.`)
+    carregar()
+  }
+  const moverTreino = (id, dir) => {
+    const i = treinos.findIndex(t => t.id === id), j = i + dir
+    if (i >= 0 && j >= 0 && j < treinos.length) trocarTreinos(id, treinos[j].id)
+  }
+
   // Dias em sanfona: todos começam recolhidos e só um fica aberto por vez
   const alternarDia = id => setAberto(a => (a === id ? null : id))
 
@@ -747,6 +827,7 @@ export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) 
         : <><Voltar onClick={onVoltar} rotulo="Fichas" /><h3>{ficha.nome}</h3></>}
       {legado && <p className="erro">Para usar tipos de série (aquecimento, backoff, dropset e outros), rode a migração da Etapa 7.1 no Supabase.</p>}
       {msg && <p className="erro">{msg}</p>}
+      {okTroca && <p className="ok">{okTroca}</p>}
       {aluna && <div className="row editor-topo-acoes"><button className="btn sec sm" onClick={() => setPrevia(true)}><Icone nome="olho" tam={16} />Visualizar como aluna</button></div>}
       <div className="editor-grade">
       <div className="editor-principal">
@@ -761,8 +842,11 @@ export default function Editor({ ficha, onVoltar, trilha, aluna, topo = null }) 
       )}
       {treinos.map((t, idx) => (
         <TreinoCard key={t.id} treino={t} letra={letraDoTreino(t, idx)} proximaOrdem={treinos.reduce((m, x) => Math.max(m, (x.ordem ?? 0) + 1), 0)} biblioteca={biblioteca} cats={legado ? [] : cats} catsTreino={catsTreino} onChange={carregar} onGerenciar={() => setGerenciar(true)}
-          aberto={aberto === t.id} onAlternar={() => alternarDia(t.id)} />
+          aberto={aberto === t.id} onAlternar={() => alternarDia(t.id)}
+          onMover={dir => moverTreino(t.id, dir)} onTrocar={() => setTrocando(t)} primeiro={idx === 0} ultimo={idx === treinos.length - 1} unico={treinos.length < 2} />
       ))}
+      {trocando && <TrocarTreino treino={trocando} treinos={treinos} onFechar={() => setTrocando(null)}
+        onTrocar={outro => { setTrocando(null); trocarTreinos(trocando.id, outro.id) }} />}
       <button className="btn sec" onClick={novoTreino}><Icone nome="mais" tam={18} />Novo treino</button>
       </div>
       {!legado && <VolumeLateral treinos={treinos} cats={cats} aberto={aberto} letra={id => { const k = treinos.findIndex(t => t.id === id); return k < 0 ? '' : letraDoTreino(treinos[k], k) }} />}
