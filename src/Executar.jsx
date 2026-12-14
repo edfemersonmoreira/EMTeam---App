@@ -9,6 +9,7 @@ import ResumoTreino from './Resumo'
 import Etiqueta from './Etiqueta'
 import { unidades, rodadas, descansoDaRodada } from './bisetUtil'
 import { useDialogo } from './Dialogo'
+import { dicaDeProgressao, TITULO_DICA, fmtCarga } from './progressaoUtil'
 
 const fmtT = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const primeiroNumero = t => { const m = String(t || '').match(/\d+/); return m ? m[0] : '' }
@@ -31,6 +32,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
   const [tocados, setTocados] = useState({})
   const [resumoDe, setResumoDe] = useState(null)   // sessão finalizada: mostra o resumo antes de voltar ao início
   const [ultimo, setUltimo] = useState({})
+  const [dicaAnt, setDicaAnt] = useState({})   // Dica do Emerson da última execução de cada exercício (orientação; a prescrição não muda)
   const [idx, setIdx] = useState(null)
   const [fim, setFim] = useState(null)
   const [ate, setAte] = useState(null)
@@ -101,13 +103,31 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
     const ids = lista.map(x => x.exercicio_id)
     if (!ids.length) return
     let q = supabase.from('registros_series')
-      .select(legado.current ? 'exercicio_id, carga_kg, repeticoes, registrado_em' : 'exercicio_id, categoria_id, carga_kg, repeticoes, registrado_em')
+      .select(legado.current ? 'exercicio_id, carga_kg, repeticoes, registrado_em, sessao_id, numero_serie, concluida' : 'exercicio_id, categoria_id, carga_kg, repeticoes, registrado_em, sessao_id, numero_serie, concluida, bloco_id')
       .eq('aluna_id', perfil.id).in('exercicio_id', ids).eq('concluida', true)
     if (sessaoAtual) q = q.neq('sessao_id', sessaoAtual)
     const h = await q.order('registrado_em', { ascending: false }).limit(600)
     const u = {}
     ;(h.data || []).forEach(x => { const k = chaveUltimo(x.exercicio_id, x.categoria_id); if (!u[k]) u[k] = x })
     setUltimo(u)
+    // Dica do Emerson do último treino: a última execução de cada exercício (fora checks retroativos) chegou ao limite
+    // de repetições em todas as séries principais, com a mesma carga? Só leitura; nada é gravado.
+    if (legado.current || h.error) return
+    const ultSessao = {}
+    ;(h.data || []).forEach(x => { if (!ultSessao[x.exercicio_id]) ultSessao[x.exercicio_id] = x.sessao_id })
+    const sess = [...new Set(Object.values(ultSessao))]
+    if (!sess.length) return
+    const rt = await supabase.from('sessoes').select('id, retroativo').in('id', sess)
+    if (rt.error) return
+    const retro = new Set((rt.data || []).filter(x => x.retroativo).map(x => x.id))
+    const d = {}
+    lista.forEach(ex => {
+      const sid = ultSessao[ex.exercicio_id]
+      if (!sid || retro.has(sid) || d[ex.exercicio_id]) return
+      const dica = dicaDeProgressao(ex.blocos, (h.data || []).filter(x => x.exercicio_id === ex.exercicio_id && x.sessao_id === sid))
+      if (dica) d[ex.exercicio_id] = dica
+    })
+    setDicaAnt(d)
   }
 
   function valor(ex, slot) {
@@ -323,6 +343,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
                 <div className="grow"><strong>{nomeDe(ex)}</strong><span className="muted bl">{prescricaoDe(ex)}</span></div>
               </div>
               {u && <div className="ultima">Última vez: {u.carga_kg ?? '–'} kg, {u.repeticoes ?? '–'} repetições</div>}
+              {dicaAnt[ex.exercicio_id] && <DicaAnterior d={dicaAnt[ex.exercicio_id]} />}
               {(orient || ex.observacao || emb) && (
                 <details className="como-fazer">
                   <summary>Como fazer</summary>
@@ -403,6 +424,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
         {emb && <iframe className="video" src={emb} allowFullScreen title={nome} />}
         <h2 className="ex-nome">{nome}</h2>
         {u && <div className="ultima">Última vez ({pb.categorias_serie.nome.toLowerCase()}): {u.carga_kg ?? '–'} kg, {u.repeticoes ?? '–'} repetições</div>}
+        {dicaAnt[ex.exercicio_id] && <DicaAnterior d={dicaAnt[ex.exercicio_id]} />}
         {orientDe(ex) && <p className="orient">{orientDe(ex)}</p>}
         {ex.observacao && <p className="orient"><strong>Observação:</strong> {ex.observacao}</p>}
 
@@ -516,5 +538,16 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
       <button className="btn" style={{ width: '100%', marginTop: 16 }} onClick={async () => { await conferirPendentes(itens); setFim({ cansaco: 0, obs: '' }) }}>Finalizar treino</button>
       {barra}
     </main>
+  )
+}
+
+// Lembrete discreto, no exercício, da Dica do Emerson do último treino. A carga prescrita continua a mesma:
+// a aluna escolhe se experimenta um pouco mais e registra o que usar.
+function DicaAnterior({ d }) {
+  return (
+    <p className="dica-anterior">
+      <span className="da-tit"><Icone nome="grafico" tam={14} />{TITULO_DICA}</span>
+      No último treino você fez {d.reps.join(' · ')} com {fmtCarga(d.carga)}, no limite de repetições em todas as séries. Se se sentir bem, pode experimentar um pequeno aumento de carga.
+    </p>
   )
 }

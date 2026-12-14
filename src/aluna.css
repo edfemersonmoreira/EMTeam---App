@@ -224,3 +224,7 @@ table.hist tr:last-child td { border-bottom: 0; }
 .retro-rep { flex: none; padding: 6px 8px; border: 0; background: none; color: var(--verde2); font: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer; }
 .ck-feito { flex-wrap: wrap; }
 .ck-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Dica do Emerson do último treino, na tela do exercício */
+.dica-anterior { margin: 8px 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid rgb(var(--acento-rgb) / .4); background: rgb(var(--acento-rgb) / .08); font-size: var(--t-sm); line-height: 1.45; color: var(--txt); }
+.da-tit { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 800; color: var(--verde2); }

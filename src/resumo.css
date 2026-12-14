@@ -84,3 +84,15 @@
 .retorno-aluna p { flex-basis: 100%; margin: 0; font-style: italic; }
 .ra-cansaco { font-size: var(--t-sm); font-weight: 700; color: var(--verde2); }
 .retroativo-aviso { margin: 0 0 var(--e-3); padding: 10px 14px; border-radius: var(--r-sm); border: 1px dashed var(--borda2); color: var(--txt2); font-size: var(--t-sm); }
+
+/* Dica do Emerson: discreta, no tom do app, sem competir com o resumo */
+.dica-emerson { margin: 0 0 var(--e-4); padding: 14px 16px; border-radius: var(--r-card); border: 1px solid rgb(var(--acento-rgb) / .45); background: rgb(var(--acento-rgb) / .08); }
+.de-cab { display: flex; align-items: center; gap: 10px; }
+.de-cab strong { font-size: var(--t-base); }
+.de-ico { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--verde); color: var(--sobre-verde); }
+.de-texto { margin: 8px 0 10px; line-height: 1.45; }
+.de-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.de-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--card); }
+.de-nome { font-weight: 700; overflow-wrap: anywhere; }
+.de-dados { color: var(--txt2); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.de-nota { margin: 10px 0 0; color: var(--txt2); font-size: var(--t-sm); }

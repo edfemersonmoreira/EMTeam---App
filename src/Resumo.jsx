@@ -5,6 +5,8 @@ import Voltar from './Voltar'
 import { CabecalhoPagina } from './Cabecalho'
 import { calcularResumo, fmtNumero, fmtDuracaoSessao, SEM_GRUPO } from './resumoUtil'
 import { calcularDestaques } from './destaqueUtil'
+import { dicaDeProgressao, TITULO_DICA, TEXTO_DICA, fmtCarga } from './progressaoUtil'
+import Icone from './Icone'
 import './resumo.css'
 
 // Resumo de uma sessão de musculação: o que a aluna realmente registrou nas séries principais concluídas.
@@ -133,6 +135,22 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
         }
       }
 
+      // Dica do Emerson: exercícios em que todas as séries principais chegaram ao limite de repetições com a mesma
+      // carga (regra em progressaoUtil). Não vale para treino marcado depois (cargas lembradas, não registradas na hora).
+      if (s.data.treino_id && !s.data.retroativo) {
+        const [tp, rs] = await Promise.all([
+          supabase.from('treino_exercicios').select('exercicio_id, ordem, exercicios(nome), blocos:treino_exercicio_series(id, categoria_id, series, repeticoes, categorias_serie(principal))').eq('treino_id', s.data.treino_id).order('ordem'),
+          supabase.from('registros_series').select('exercicio_id, numero_serie, carga_kg, repeticoes, concluida, bloco_id, categoria_id').eq('sessao_id', sessaoId),
+        ])
+        if (!tp.error && !rs.error) {
+          const vistos = new Set()
+          extra.dicas = (tp.data || []).filter(te => !vistos.has(te.exercicio_id) && vistos.add(te.exercicio_id)).map(te => {
+            const d = dicaDeProgressao(te.blocos, (rs.data || []).filter(x => x.exercicio_id === te.exercicio_id))
+            return d && { exercicioId: te.exercicio_id, nome: te.exercicios ? te.exercicios.nome : 'Exercício', ...d }
+          }).filter(Boolean)
+        }
+      }
+
       // Detalhes (admin): todas as séries registradas, de todos os tipos, na ordem do treino
       if (detalhes) {
         let d = await supabase.from('registros_series')
@@ -168,7 +186,7 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
   if (msg) return <section className="resumo">{topo}<p className="erro">{msg}</p><button className="btn resumo-fechar" onClick={onFechar}>{rotuloFechar}</button></section>
   if (!dados) return <section className="resumo">{topo}<p className="muted">Calculando o resumo…</p></section>
 
-  const { sessao, resumo: R, destaques = [], detalhes: execucao = [] } = dados
+  const { sessao, resumo: R, destaques = [], detalhes: execucao = [], dicas = [] } = dados
   const fim = sessao.finalizada_em
   const data = new Date(fim || sessao.iniciada_em).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
   const duracao = fmtDuracaoSessao(sessao.iniciada_em, fim)
@@ -183,6 +201,7 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
       {sessao.retroativo && <p className="retroativo-aviso">Marcado como feito depois, pela aluna: o treino foi feito neste dia, mas não foi registrado durante a execução. As cargas abaixo, se houver, foram preenchidas depois.</p>}
 
       {destaques.length > 0 && <Destaque lista={destaques} />}
+      {dicas.length > 0 && <DicasEmerson lista={dicas} admin={detalhes} />}
 
       {/* Consulta do admin: o que a aluna informou ao finalizar */}
       {detalhes && (sessao.cansaco || sessao.observacao) && (
@@ -242,6 +261,25 @@ export default function ResumoTreino({ sessaoId, onFechar, rotuloFechar = 'Volta
       </div>
 
       <button className="btn resumo-fechar" onClick={onFechar}>{rotuloFechar}</button>
+    </section>
+  )
+}
+
+// Dica do Emerson: orientação para o próximo treino, nunca uma mudança na prescrição
+function DicasEmerson({ lista, admin = false }) {
+  return (
+    <section className="dica-emerson" aria-label={TITULO_DICA}>
+      <div className="de-cab"><span className="de-ico" aria-hidden="true"><Icone nome="grafico" tam={18} /></span><strong>{TITULO_DICA}</strong></div>
+      <p className="de-texto">{admin ? 'A aluna chegou ao limite de repetições em todas as séries principais destes exercícios, com a mesma carga.' : TEXTO_DICA}</p>
+      <ul className="de-lista">
+        {lista.map(d => (
+          <li key={d.exercicioId}>
+            <span className="de-nome">{d.nome}</span>
+            <span className="de-dados">{fmtCarga(d.carga)} · {d.reps.join(' · ')} {d.reps.length === 1 ? 'repetição' : 'repetições'}</span>
+          </li>
+        ))}
+      </ul>
+      {!admin && <p className="de-nota">Para o próximo treino, se você se sentir bem. Sua ficha não muda: registre a carga que usar.</p>}
     </section>
   )
 }
