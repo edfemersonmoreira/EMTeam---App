@@ -123,3 +123,12 @@
 .quest-etapas span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid currentColor; font-size: var(--t-sm); }
 .quest-etapas li.on button { border-color: var(--verde2); color: var(--verde2); background: rgb(var(--acento-rgb) / .10); }
 .quest-etapas li.feita button { color: var(--txt); }
+
+/* Lembrete do questionário no topo da tela inicial: chama atenção sem competir com o treino do dia */
+.quest-aviso-topo { margin: 0 0 var(--e-3); padding: 14px 16px; border-radius: var(--r-card); border: 1.5px solid var(--verde2); background: rgb(var(--acento-rgb) / .10); }
+.qa-cab { display: flex; align-items: center; gap: 10px; }
+.qa-cab strong { font-size: var(--t-base); }
+.qa-ico { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--verde); color: var(--sobre-verde); }
+.quest-aviso-topo p { margin: 8px 0 12px; line-height: 1.45; color: var(--txt); }
+.qa-acoes { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.qa-acoes .btn { width: auto; margin: 0; }

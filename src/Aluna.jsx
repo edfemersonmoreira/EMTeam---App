@@ -30,6 +30,10 @@ export default function Aluna({ perfil, visualizacao = false }) {
   const [feitos, setFeitos] = useState({})
   const [feitosHoje, setFeitosHoje] = useState({})
   const [sessoesDia, setSessoesDia] = useState({})   // sessões concluídas por dia (para o check retroativo)
+  const chaveAdiar = ficha ? `emteam-quest-adiado:${perfil.id}:${ficha.id}` : null
+  const [adiadoQuest, setAdiadoQuest] = useState(null)   // dia (chave) em que a aluna tocou em "Lembrar amanhã"
+  useEffect(() => { try { setAdiadoQuest(chaveAdiar ? localStorage.getItem(chaveAdiar) : null) } catch { setAdiadoQuest(null) } }, [chaveAdiar])
+  const adiarQuest = () => { const d = chaveDia(zerar(new Date())); setAdiadoQuest(d); try { localStorage.setItem(chaveAdiar, d) } catch { /* sem armazenamento: só nesta tela */ } }
   const [check, setCheck] = useState(null)          // dia da semana aberto na janela de check retroativo
   const [retro, setRetro] = useState(null)          // { treino, data, sessao }: preenchendo as cargas de um dia que já passou
   const [mes, setMes] = useState(0)
@@ -166,6 +170,14 @@ export default function Aluna({ perfil, visualizacao = false }) {
   })
 
   const diaNome = hoje0.toLocaleDateString('pt-BR', { weekday: 'long' })
+
+  // Lembrete do questionário de atualização no topo da tela (o primeiro lugar que a aluna vê): aparece enquanto ele
+  // estiver aberto (última semana do período, ou atrasado) ou com correção liberada. "Lembrar amanhã" esconde só
+  // hoje; enquanto isso, a linha de sempre continua na lista de seções.
+  const questSit = situacao(ficha, feedback)
+  const questAberto = questSit.estado === 'aberto' || questSit.estado === 'correcao'
+  const questTopo = questAberto && adiadoQuest !== chaveDia(hoje0)
+  const questDias = questSit.periodo ? Math.round((new Date(questSit.periodo.fim + 'T00:00:00') - hoje0) / 864e5) : null
   const zapHref = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent('Olá! Sou ' + perfil.nome + ', da consultoria EM Team.')}`
 
   let bloco = null
@@ -251,6 +263,20 @@ export default function Aluna({ perfil, visualizacao = false }) {
       {msg && <p className="erro">{msg}</p>}
       {ficha === undefined && !msg && <p className="muted">Carregando…</p>}
 
+      {questTopo && (
+        <section className="quest-aviso-topo" aria-label="Questionário de atualização">
+          <div className="qa-cab"><span className="qa-ico" aria-hidden="true"><Icone nome="questionario" tam={20} /></span>
+            <strong>{questSit.estado === 'correcao' ? 'Correção do questionário liberada' : 'Questionário de atualização'}</strong></div>
+          <p>{questSit.estado === 'correcao' ? 'Seu treinador liberou a correção das suas respostas. Ajuste o que precisar e envie de novo.'
+            : questSit.atrasado ? 'Seu período de treino terminou. Responda o questionário para o seu próximo treino ser ajustado.'
+            : `${questDias <= 0 ? 'Seu período termina hoje' : questDias === 1 ? 'Falta 1 dia para o fim do seu período' : `Faltam ${questDias} dias para o fim do seu período`}. Responda o questionário para o seu próximo treino ser ajustado. Leva poucos minutos.`}</p>
+          <div className="qa-acoes">
+            <button className="btn sm" onClick={() => setTela('questionario')}>{questSit.estado === 'correcao' ? 'Corrigir respostas' : 'Responder agora'}</button>
+            <button type="button" className="link-texto" onClick={adiarQuest}>Lembrar amanhã</button>
+          </div>
+        </section>
+      )}
+
       {bloco}
 
       {treinos.length > 0 && (
@@ -309,6 +335,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
       {(() => {
         const q = situacao(ficha, feedback)
         if (q.estado !== 'aberto' && q.estado !== 'correcao') return null
+        if (questTopo) return null   // já aparece no topo da tela
         return (
           <button className="linha-sec quest-chamada" onClick={() => setTela('questionario')}>
             <span className="ico"><Icone nome="questionario" tam={22} /></span>
