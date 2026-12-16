@@ -16,6 +16,8 @@ import TemaBotao from './TemaBotao'
 import NavAdmin from './NavAdmin'
 import Menu from './Menu'
 import { estaOffline, definirCopiaOffline } from './offline'
+import { pendentes as filaPendentes, falhas as filaFalhas, descartarFila, esvaziar } from './filaOffline'
+import { useDialogo } from './Dialogo'
 
 function Login({ aviso }) {
   const [email, setEmail] = useState('')
@@ -111,14 +113,38 @@ export default function App() {
     })
     const { data: sub } = supabase.auth.onAuthStateChange((evento, s) => {
       if (evento === 'INITIAL_SESSION' && !s) return   // tratado acima (sessão guardada sem internet)
+      if (evento === 'TOKEN_REFRESHED' || evento === 'SIGNED_IN') esvaziar()   // login renovado: envia o que estava esperando
       if (evento === 'SIGNED_OUT') { definirCopiaOffline(false); try { localStorage.removeItem('emteam-usuario') } catch { /* nada */ } }
       setSession(s)
     })
     return () => sub.subscription.unsubscribe()
   }, [])
   useEffect(() => { if (session?.user?.id) try { localStorage.setItem('emteam-usuario', session.user.id) } catch { /* sem armazenamento */ } }, [session])
-  // Faixa "sem internet": aparece enquanto o app estiver usando os dados guardados no aparelho
+  // Faixa "sem internet" / registros aguardando envio (modo offline)
   const [semRede, setSemRede] = useState(false)
+  const [fila, setFila] = useState(() => ({ pendentes: filaPendentes().length, falhas: filaFalhas().length }))
+  const [tudoSalvo, setTudoSalvo] = useState(false)
+  useEffect(() => {
+    const f = e => setFila(antes => {
+      const agora = e.detail
+      if (antes.pendentes > 0 && agora.pendentes === 0) { setTudoSalvo(true); setTimeout(() => setTudoSalvo(false), 3500) }
+      return agora
+    })
+    window.addEventListener('emteam-fila', f)
+    return () => window.removeEventListener('emteam-fila', f)
+  }, [])
+  const { confirmar } = useDialogo()
+  // Sair da conta com registros ainda no aparelho: avisa antes (eles se perderiam)
+  async function sair() {
+    const n = filaPendentes().length
+    if (n) {
+      if (navigator.onLine !== false) await esvaziar()   // com internet, tenta enviar antes
+      const resta = filaPendentes().length
+      if (resta && !(await confirmar({ titulo: 'Registros ainda não enviados', texto: `Há ${resta} ${resta === 1 ? 'registro' : 'registros'} do seu treino guardados só neste celular. Se sair agora, eles serão perdidos. Conecte-se à internet e aguarde o envio antes de sair.`, acao: 'Sair mesmo assim', perigo: true }))) return
+      descartarFila()
+    }
+    supabase.auth.signOut()
+  }
   useEffect(() => {
     const on = () => setSemRede(false), off = () => setSemRede(true)
     window.addEventListener('emteam-online', on); window.addEventListener('emteam-offline', off)
@@ -241,9 +267,17 @@ export default function App() {
     <div className={'app' + (admin ? ' app-admin' : '')}>
       <CabecalhoApp itensConta={[
         { rotulo: 'Trocar senha', onClick: () => setSenhaAberta(true) },
-        { rotulo: 'Sair do app', onClick: () => supabase.auth.signOut(), perigo: true },
+        { rotulo: 'Sair do app', onClick: sair, perigo: true },
       ]} />
-      {semRede && <div className="faixa-offline" role="status">Sem internet: mostrando o treino guardado no celular</div>}
+      {(semRede || fila.pendentes > 0 || fila.falhas > 0 || tudoSalvo) && (
+        <div className={'faixa-offline' + (tudoSalvo && !semRede && !fila.pendentes ? ' ok' : '')} role="status">
+          {fila.falhas > 0 ? 'Alguns registros não puderam ser enviados. Fale com o seu treinador.'
+            : semRede && fila.pendentes > 0 ? 'Sem internet: seu treino está salvo no celular e será enviado quando a conexão voltar'
+            : semRede ? 'Sem internet: mostrando o treino guardado no celular'
+            : fila.pendentes > 0 ? 'Enviando seu treino…'
+            : 'Tudo salvo ✓'}
+        </div>
+      )}
       {conteudo}
     </div>
   )

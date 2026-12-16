@@ -233,3 +233,8 @@ table.hist tr:last-child td { border-bottom: 0; }
 .aviso-offline { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 var(--e-3); padding: 10px 14px; border-radius: var(--r-sm); border: 1px dashed var(--borda2); background: var(--hover); color: var(--txt); font-size: var(--t-sm); line-height: 1.45; }
 .aviso-offline svg { flex: none; margin-top: 2px; color: var(--verde2); }
 .faixa-offline { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; background: var(--card); border-bottom: 1px solid var(--borda2); color: var(--txt2); font-size: var(--t-sm); font-weight: 600; text-align: center; }
+.resumo-local { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: var(--e-3) 0; }
+.resumo-local div { padding: 12px 14px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--borda); display: flex; flex-direction: column; gap: 2px; }
+.resumo-local strong { font-size: var(--t-2xl, 28px); font-weight: 800; }
+.resumo-local span { color: var(--txt2); font-size: var(--t-sm); }
+.faixa-offline.ok { color: var(--verde2); }

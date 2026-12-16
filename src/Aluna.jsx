@@ -14,6 +14,7 @@ import TreinoAlternativo from './TreinoAlternativo'
 import CargasRetroativas from './CargasRetroativas'
 import { guardarTreinosOffline } from './execDados'
 import { estaOffline } from './offline'
+import { sessoesConcluidasNaFila } from './filaOffline'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
@@ -82,7 +83,10 @@ export default function Aluna({ perfil, visualizacao = false }) {
     const desde = (iniMes < iniSemana ? iniMes : iniSemana).toISOString()
     const s = await supabase.from('sessoes').select('id, treino_id, treino_nome, finalizada_em, retroativo')
       .eq('aluna_id', perfil.id).not('finalizada_em', 'is', null).gte('finalizada_em', desde)
-    if (s.error) return setMsg(mensagemErro(s.error))
+    if (s.error && !estaOffline()) return setMsg(mensagemErro(s.error))
+    // Treinos concluídos sem internet que ainda estão na fila de envio contam como feitos desde já
+    const naFila = sessoesConcluidasNaFila().filter(x => !(s.data || []).some(y => y.id === x.id))
+    s.data = [...(s.data || []), ...naFila.filter(x => x.finalizada_em >= desde)]
     const fd = {}, fh = {}, sd = {}
     let n = 0
     ;(s.data || []).forEach(x => {
@@ -99,14 +103,15 @@ export default function Aluna({ perfil, visualizacao = false }) {
       .eq('aluna_id', perfil.id).not('finalizada_em', 'is', null).not('treino_id', 'is', null)
       .gte('finalizada_em', new Date(hoje0.getFullYear(), hoje0.getMonth(), hoje0.getDate() - 8).toISOString())
     const fpt = {}
-    ;(recentes.data || []).forEach(x => { (fpt[x.treino_id] || (fpt[x.treino_id] = [])).push(x.finalizada_em) })
+    ;[...(recentes.data || []), ...naFila].forEach(x => { (fpt[x.treino_id] || (fpt[x.treino_id] = [])).push(x.finalizada_em) })
     setFeitosPorTreino(fpt)
 
     // Último treino da ficha principal (para a ordem do "próximo treino" quando a ficha não tem dias definidos)
     const u = idsPrincipal.length ? await supabase.from('sessoes').select('treino_id').eq('aluna_id', perfil.id)
       .not('finalizada_em', 'is', null).in('treino_id', idsPrincipal)
       .order('finalizada_em', { ascending: false }).limit(1).maybeSingle() : { data: null }
-    setUltimoId(u.data ? u.data.treino_id : null)
+    const ultFila = naFila.filter(x => idsPrincipal.includes(x.treino_id)).sort((a, b) => b.finalizada_em.localeCompare(a.finalizada_em))[0]
+    setUltimoId(ultFila && (!u.data || !u.data.finalizada_em || ultFila.finalizada_em > u.data.finalizada_em) ? ultFila.treino_id : (u.data ? u.data.treino_id : null))
 
     // Alongamentos e Flexibilidade: só mostra a seção se houver sequência prescrita
     const sq = await supabase.from('sequencias_alongamento').select('id, sequencia_alongamento_alunas!inner(aluna_id)', { count: 'exact', head: true })

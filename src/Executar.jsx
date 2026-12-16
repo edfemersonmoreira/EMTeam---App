@@ -12,6 +12,7 @@ import { useDialogo } from './Dialogo'
 import { TITULO_DICA, fmtCarga } from './progressaoUtil'
 import { buscarPrescricao, buscarUltimos } from './execDados'
 import { estaOffline } from './offline'
+import { enviar, novaId, pendentesDaSessao, sessaoAbertaLocal, guardarSessaoAberta, esquecerSessaoAberta } from './filaOffline'
 
 const fmtT = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const primeiroNumero = t => { const m = String(t || '').match(/\d+/); return m ? m[0] : '' }
@@ -34,7 +35,13 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
   const [tocados, setTocados] = useState({})
   const [resumoDe, setResumoDe] = useState(null)   // sessão finalizada: mostra o resumo antes de voltar ao início
   const [ultimo, setUltimo] = useState({})
-  const [semInternet, setSemInternet] = useState(false)   // aberto sem internet: só consulta (etapa 1 do modo offline)
+  const [resumoLocal, setResumoLocal] = useState(false)   // treino concluído com registros ainda na fila (sem internet)
+  const [semRede, setSemRede] = useState(estaOffline())
+  useEffect(() => {
+    const off = () => setSemRede(true), on = () => setSemRede(false)
+    window.addEventListener('emteam-offline', off); window.addEventListener('emteam-online', on)
+    return () => { window.removeEventListener('emteam-offline', off); window.removeEventListener('emteam-online', on) }
+  }, [])
   const [dicaAnt, setDicaAnt] = useState({})   // Dica do Emerson da última execução de cada exercício (orientação; a prescrição não muda)
   const [idx, setIdx] = useState(null)
   const [fim, setFim] = useState(null)
@@ -60,36 +67,37 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
         await carregarUltimos(lista, null)
         return setCarregando(false)
       }
-      // Sem internet (etapa 1 do modo offline): o treino abre para consulta, com as cargas da última vez como
-      // referência, mas as séries ainda não são salvas. Um aviso deixa isso claro.
-      const consultaOffline = async () => {
-        setSemInternet(true); setSessao({ id: null }); setReg({}); setTocados({})
-        await carregarUltimos(lista, null)
-        setCarregando(false)
+      // Sessão do treino (funciona com ou sem internet): primeiro a que foi aberta neste aparelho (ex.: treino
+      // iniciado sem internet), depois a que está aberta no servidor, senão uma nova. A sessão nova nasce com a
+      // identificação criada aqui e vai pela fila de envio (filaOffline): sem conexão, é enviada quando ela voltar.
+      let sess = sessaoAbertaLocal(treino.id)
+      if (!sess && !estaOffline()) {
+        const desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
+        const s = await supabase.from('sessoes').select('*').eq('aluna_id', perfil.id)
+          .eq('treino_id', treino.id).is('finalizada_em', null).gte('iniciada_em', desde)
+          .order('iniciada_em', { ascending: false }).limit(1).maybeSingle()
+        if (s.data && !s.data.finalizada_em) sess = s.data
       }
-      if (estaOffline()) return consultaOffline()
-      const desde = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
-      const s = await supabase.from('sessoes').select('*').eq('aluna_id', perfil.id)
-        .eq('treino_id', treino.id).is('finalizada_em', null).gte('iniciada_em', desde)
-        .order('iniciada_em', { ascending: false }).limit(1).maybeSingle()
-      let sess = s.data
       if (!sess) {
-        const n = await supabase.from('sessoes')
-          .insert({ aluna_id: perfil.id, treino_id: treino.id, treino_nome: treino.nome }).select().single()
-        if (n.error) { if (estaOffline()) return consultaOffline(); setMsg(mensagemErro(n.error)); return setCarregando(false) }
-        sess = n.data
+        const nova = { id: novaId(), aluna_id: perfil.id, treino_id: treino.id, treino_nome: treino.nome, iniciada_em: new Date().toISOString() }
+        const n = await enviar({ tabela: 'sessoes', tipo: 'insert', dados: nova })
+        if (!n.ok) { setMsg(mensagemErro(n.error)); return setCarregando(false) }
+        sess = nova
       }
+      guardarSessaoAberta(treino.id, { id: sess.id, iniciada_em: sess.iniciada_em })
       setSessao(sess)
 
-      const r = await supabase.from('registros_series').select('*').eq('sessao_id', sess.id)
+      // Séries já registradas: as do servidor (ou da cópia guardada) e as que ainda estão na fila de envio
+      const r = estaOffline() ? { data: [] } : await supabase.from('registros_series').select('*').eq('sessao_id', sess.id)
       const m = {}
-      ;(r.data || []).forEach(x => {
+      ;[...(r.data || []), ...pendentesDaSessao(sess.id).filter(x => x.tabela === 'registros_series').map(x => x.dados)].forEach(x => {
         m[`${x.exercicio_id}:${x.numero_serie}`] = { carga: x.carga_kg ?? '', reps: x.repeticoes ?? '', concluida: x.concluida }
       })
       setReg(m)
       setTocados(Object.fromEntries(Object.keys(m).map(k => [k, true])))
 
-      await carregarUltimos(lista, sess.id)
+      // Sem internet, usa exatamente a consulta guardada pela tela inicial (sem excluir esta sessão, que é nova)
+      await carregarUltimos(lista, estaOffline() ? null : sess.id)
       setCarregando(false)
     })()
   }, [])
@@ -128,7 +136,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
     const atual = { ...valor(ex, slot), ...novo }
     const k = chave(ex, slot)
     setReg(r => ({ ...r, [k]: atual }))
-    if (visualizacao || semInternet) return Promise.resolve()   // visualização ou sem internet: só na tela
+    if (visualizacao) return Promise.resolve()   // visualização: só na tela
     const p = (fila.current[k] || Promise.resolve()).then(() => gravar(ex, slot, atual))
     fila.current[k] = p.catch(() => {})
     return p
@@ -143,11 +151,9 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
       concluida: atual.concluida, registrado_em: new Date().toISOString(),
     }
     const completo = legado.current ? base : { ...base, categoria_id: slot.bloco.categoria_id, bloco_id: slot.bloco.id }
-    let { error } = await supabase.from('registros_series').upsert(completo, { onConflict: 'sessao_id,exercicio_id,numero_serie' })
-    if (error && !legado.current && /categoria_id|bloco_id/.test(error.message)) {
-      ;({ error } = await supabase.from('registros_series').upsert(base, { onConflict: 'sessao_id,exercicio_id,numero_serie' }))
-    }
-    setMsg(error ? mensagemErro(error) : '')
+    // Pela fila: sem conexão, a série fica guardada no aparelho e é enviada depois (sem erro na tela)
+    const r = await enviar({ tabela: 'registros_series', tipo: 'upsert', dados: completo, onConflict: 'sessao_id,exercicio_id,numero_serie' })
+    setMsg(r.ok ? '' : mensagemErro(r.error))
   }
 
   // Séries com carga ou repetições digitadas, mas sem o ✓: não iniciam o descanso nem entram no resumo.
@@ -212,13 +218,17 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
 
   async function finalizar(e) {
     e.preventDefault()
-    if (visualizacao || semInternet) { setAte(null); return onSair() }   // visualização ou sem internet: o treino não é finalizado
-    const { error } = await supabase.from('sessoes').update({
-      finalizada_em: new Date().toISOString(), cansaco: fim.cansaco || null, observacao: fim.obs || null,
-    }).eq('id', sessao.id)
-    if (error) return setMsg(mensagemErro(error))
+    if (visualizacao) { setAte(null); return onSair() }   // visualização: o treino não é finalizado
+    const r = await enviar({
+      tabela: 'sessoes', tipo: 'update', filtro: { id: sessao.id },
+      dados: { finalizada_em: new Date().toISOString(), cansaco: fim.cansaco || null, observacao: fim.obs || null, treino_id: treino.id, treino_nome: treino.nome },
+    })
+    if (!r.ok) return setMsg(mensagemErro(r.error))
+    esquecerSessaoAberta(treino.id)
     setAte(null)
-    setResumoDe(sessao.id)
+    // Com algo ainda na fila (sem internet), o resumo completo só existe depois do envio: mostra o resumo local
+    if (r.naFila || pendentesDaSessao(sessao.id).length) setResumoLocal(true)
+    else setResumoDe(sessao.id)
   }
 
   if (carregando) return <p className="center">Carregando treino…</p>
@@ -253,7 +263,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
         )}
     </div>
   )
-  const avisoSemInternet = semInternet ? <p className="aviso-offline" role="status"><Icone nome="sino" tam={16} /><span><strong>Sem internet.</strong> Você pode ver o treino, mas as séries ainda não são salvas. Anote as cargas e, com internet, registre pelo dia na semana (marcar e preencher as cargas).</span></p> : null
+  const avisoSemInternet = semRede ? <p className="aviso-offline" role="status"><Icone nome="sino" tam={16} /><span><strong>Sem internet.</strong> Pode seguir o treino normalmente: as séries ficam salvas no celular e são enviadas sozinhas quando a conexão voltar.</span></p> : null
   const topoExec = (
     <>
     <div className="topo-exec">
@@ -273,13 +283,31 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
       {extra}
       {!ehUltimo
         ? <button className="btn" onClick={async () => { await conferirPendentes(us[idx].itens); setIdx(idx + 1) }}>Próximo exercício<Icone nome="chevron" tam={16} /></button>
-        : semInternet ? <button className="btn" onClick={onSair}>Voltar ao início</button>
         : <button className="btn" onClick={async () => { await conferirPendentes(itens); setFim({ cansaco: 0, obs: '' }) }}>Finalizar treino</button>}
     </div>
   )
 
   if (resumoDe) {
     return <main><ResumoTreino sessaoId={resumoDe} onFechar={onSair} rotuloFechar="Voltar ao início" comDestaque /></main>
+  }
+  // Treino concluído sem internet: o resumo completo (volume, destaques, Dica do Emerson) é calculado no servidor
+  // depois do envio. Aqui, o que já se sabe no aparelho.
+  if (resumoLocal) {
+    const series = Object.values(reg).filter(v => v.concluida).length
+    const exs = itens.filter(ex => ex.slots.some(sl => valor(ex, sl).concluida)).length
+    return (
+      <main>
+        <section className="resumo">
+          <div className="resumo-topo"><span className="resumo-eti">Treino concluído</span><h2>{treino.nome}</h2></div>
+          <p className="aviso-offline" role="status"><Icone nome="check" tam={16} /><span><strong>Tudo salvo no celular.</strong> Seus registros serão enviados sozinhos quando a internet voltar. O resumo completo fica no seu histórico depois do envio.</span></p>
+          <div className="resumo-local">
+            <div><strong>{series}</strong><span>{series === 1 ? 'série concluída' : 'séries concluídas'}</span></div>
+            <div><strong>{exs}</strong><span>{exs === 1 ? 'exercício' : 'exercícios'}</span></div>
+          </div>
+          <button className="btn resumo-fechar" onClick={onSair}>Voltar ao início</button>
+        </section>
+      </main>
+    )
   }
 
   if (fim) {
@@ -521,9 +549,7 @@ export default function Executar({ treino, perfil, onSair, visualizacao = false 
           )
         })}
       </div>
-      {semInternet
-        ? <button className="btn" style={{ width: '100%', marginTop: 16 }} onClick={onSair}>Voltar ao início</button>
-        : <button className="btn" style={{ width: '100%', marginTop: 16 }} onClick={async () => { await conferirPendentes(itens); setFim({ cansaco: 0, obs: '' }) }}>Finalizar treino</button>}
+      <button className="btn" style={{ width: '100%', marginTop: 16 }} onClick={async () => { await conferirPendentes(itens); setFim({ cansaco: 0, obs: '' }) }}>Finalizar treino</button>
       {barra}
     </main>
   )
