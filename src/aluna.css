@@ -228,3 +228,8 @@ table.hist tr:last-child td { border-bottom: 0; }
 /* Dica do Emerson do último treino, na tela do exercício */
 .dica-anterior { margin: 8px 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid rgb(var(--acento-rgb) / .4); background: rgb(var(--acento-rgb) / .08); font-size: var(--t-sm); line-height: 1.45; color: var(--txt); }
 .da-tit { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 800; color: var(--verde2); }
+
+/* Sem internet (modo offline, etapa 1) */
+.aviso-offline { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 var(--e-3); padding: 10px 14px; border-radius: var(--r-sm); border: 1px dashed var(--borda2); background: var(--hover); color: var(--txt); font-size: var(--t-sm); line-height: 1.45; }
+.aviso-offline svg { flex: none; margin-top: 2px; color: var(--verde2); }
+.faixa-offline { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; background: var(--card); border-bottom: 1px solid var(--borda2); color: var(--txt2); font-size: var(--t-sm); font-weight: 600; text-align: center; }

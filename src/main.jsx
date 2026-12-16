@@ -5,11 +5,13 @@ import ErrorBoundary from './ErrorBoundary'
 import { DialogoProvider } from './Dialogo'
 import './styles.css'
 import { aplicarTema, temaSalvo } from './tema'
+import { registrarServiceWorker } from './offline'
 import './marca.css'
 import './series.css'
 import './ui.css'
 import './admin.css'
 aplicarTema(temaSalvo())
+registrarServiceWorker()
 createRoot(document.getElementById('root')).render(
   <ErrorBoundary>
     <DialogoProvider>

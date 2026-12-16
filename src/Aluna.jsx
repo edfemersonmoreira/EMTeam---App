@@ -12,6 +12,8 @@ import { WHATSAPP } from './config'
 import Questionario from './Questionario'
 import TreinoAlternativo from './TreinoAlternativo'
 import CargasRetroativas from './CargasRetroativas'
+import { guardarTreinosOffline } from './execDados'
+import { estaOffline } from './offline'
 import { situacao, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
@@ -115,6 +117,21 @@ export default function Aluna({ perfil, visualizacao = false }) {
     const pr = await supabase.from('aerobico_prescricoes').select('modalidade, tempo_previsto_min').eq('aluna_id', perfil.id).eq('ativa', true)
     const at = await supabase.from('aerobico_registros').select('id').eq('aluna_id', perfil.id).in('status', ['em_andamento', 'pausada']).limit(1)
     setAero({ presc: pr.error ? [] : (pr.data || []), ativa: !at.error && (at.data || []).length > 0 })
+
+    // Modo offline: com internet, guarda no celular (em segundo plano) tudo o que a execução precisa para cada
+    // treino da ficha principal e do treino alternativo. Sem internet, o app usa essas cópias.
+    if (!estaOffline() && !visualizacao) {
+      ;(async () => {
+        const ids = [...idsPrincipal]
+        if (alt.data) {
+          const ta = await supabase.from('treinos')
+            .select('*, treino_exercicios(id, ordem, series, repeticoes, exercicios(nome, grupo_muscular))')
+            .eq('ficha_id', alt.data.id).order('ordem')
+          if (!ta.error) ids.push(...(ta.data || []).map(x => x.id))
+        }
+        await guardarTreinosOffline(perfil.id, ids)
+      })()
+    }
   }
   useEffect(() => { carregar() }, [])
 

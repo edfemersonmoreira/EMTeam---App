@@ -15,6 +15,7 @@ import Logo from './Logo'
 import TemaBotao from './TemaBotao'
 import NavAdmin from './NavAdmin'
 import Menu from './Menu'
+import { estaOffline, definirCopiaOffline } from './offline'
 
 function Login({ aviso }) {
   const [email, setEmail] = useState('')
@@ -98,9 +99,32 @@ export default function App() {
   const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    supabase.auth.getSession().then(({ data, error }) => {
+      // Sem internet, o login vencido não consegue ser renovado e a biblioteca devolve "sem sessão". Nesse caso
+      // (só por falta de conexão) o app segue com a sessão guardada no aparelho e mostra os dados salvos; quando
+      // a conexão volta, o login é renovado sozinho.
+      if (!data.session && (error || estaOffline() || navigator.onLine === false)) {
+        const guardada = sessaoGuardada()
+        if (guardada && (navigator.onLine === false || /fetch|network|rede|Failed|Load failed/i.test(String(error?.message || error?.name || '')))) return setSession(guardada)
+      }
+      setSession(data.session)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((evento, s) => {
+      if (evento === 'INITIAL_SESSION' && !s) return   // tratado acima (sessão guardada sem internet)
+      if (evento === 'SIGNED_OUT') { definirCopiaOffline(false); try { localStorage.removeItem('emteam-usuario') } catch { /* nada */ } }
+      setSession(s)
+    })
     return () => sub.subscription.unsubscribe()
+  }, [])
+  useEffect(() => { if (session?.user?.id) try { localStorage.setItem('emteam-usuario', session.user.id) } catch { /* sem armazenamento */ } }, [session])
+  // Faixa "sem internet": aparece enquanto o app estiver usando os dados guardados no aparelho
+  const [semRede, setSemRede] = useState(false)
+  useEffect(() => {
+    const on = () => setSemRede(false), off = () => setSemRede(true)
+    window.addEventListener('emteam-online', on); window.addEventListener('emteam-offline', off)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    if (navigator.onLine === false) setSemRede(true)
+    return () => { window.removeEventListener('emteam-online', on); window.removeEventListener('emteam-offline', off); window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
 
   // A sessão do Supabase Auth já fica guardada no aparelho e é renovada sozinha. Aqui só tratamos o caso
@@ -118,6 +142,11 @@ export default function App() {
         return
       }
       setErroPerfil(''); setAviso(''); setPerfil(data)
+      // Cópia para usar sem internet: só no app da aluna. Ao ligar, lê o perfil de novo para ele também ficar guardado.
+      const copia = data.papel === 'aluna' && !idVisualizacao
+      const jaLigada = (() => { try { return localStorage.getItem('emteam-copia-offline') === '1' } catch { return true } })()
+      definirCopiaOffline(copia)
+      if (copia && !jaLigada) supabase.from('profiles').select('*').eq('id', session.user.id).single().then(() => {})
     })
     return () => { vivo = false }
   }, [session, tentativa])
@@ -214,7 +243,18 @@ export default function App() {
         { rotulo: 'Trocar senha', onClick: () => setSenhaAberta(true) },
         { rotulo: 'Sair do app', onClick: () => supabase.auth.signOut(), perigo: true },
       ]} />
+      {semRede && <div className="faixa-offline" role="status">Sem internet: mostrando o treino guardado no celular</div>}
       {conteudo}
     </div>
   )
+}
+
+// Sessão do Supabase guardada no aparelho (usada só quando não há internet para renovar o login)
+function sessaoGuardada() {
+  try {
+    const k = Object.keys(localStorage).find(x => /^sb-.+-auth-token$/.test(x))
+    const v = k ? JSON.parse(localStorage.getItem(k)) : null
+    const sess = v && (v.currentSession || v)
+    return sess && sess.user && sess.user.id ? sess : null
+  } catch { return null }
 }

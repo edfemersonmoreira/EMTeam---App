@@ -1,7 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
+import { fetchOffline } from './offline'
+// fetchOffline: leituras guardadas no aparelho para o app abrir o treino sem internet (offline.js)
 export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
+  { global: { fetch: (...a) => fetchOffline(...a) } }
 )
 
 // ---------- Modo "Visualizar como aluna" ----------
