@@ -6,7 +6,7 @@ import Icone from './Icone'
 import EscalaDeslizante from './EscalaDeslizante'
 import { WHATSAPP } from './config'
 import {
-  TITULO, APRESENTACAO, PERGUNTAS, VERSAO, TEXTO_EXERCICIOS, EXTREMOS_EXERCICIO, faltando, situacao, fmtDia,
+  TITULO, APRESENTACAO, PERGUNTAS, VERSAO, TEXTO_EXERCICIOS, EXTREMOS_EXERCICIO, faltando, fmtDia,
   mensagemWhatsApp, linkWhatsApp, exerciciosParaAvaliar,
 } from './feedbackUtil'
 import './questionario.css'
@@ -23,10 +23,11 @@ function gravarRascunho(k, v) { try { localStorage.setItem(k, JSON.stringify(v))
 function apagarRascunho(k) { try { localStorage.removeItem(k) } catch { /* idem */ } }
 const letra = i => String.fromCharCode(65 + i)
 
-export default function Questionario({ perfil, ficha, feedback, onVoltar }) {
-  const sit = situacao(ficha, feedback)
+// sit: situação calculada com todas as respostas da ficha (situacaoFicha); feedback = a resposta em correção, se houver
+export default function Questionario({ perfil, ficha, sit, onVoltar }) {
+  const feedback = sit.feedback
   const correcao = sit.estado === 'correcao'
-  const k = chaveRascunho(perfil.id, ficha.id)
+  const k = chaveRascunho(perfil.id, sit.manual ? `${ficha.id}:${new Date(sit.liberadoEm).getTime()}` : ficha.id)   // rascunho por rodada
   const rascunho = useMemo(() => {
     const r = lerRascunho(k)
     // rascunho da versão anterior do questionário (só respostas): aproveita o que ainda existe
@@ -83,7 +84,7 @@ export default function Questionario({ perfil, ficha, feedback, onVoltar }) {
     const { error } = await supabase.rpc('enviar_feedback', { p_ficha_id: ficha.id, p_respostas: { ...respostas, versao: VERSAO }, p_exercicios: exercicios })
     setEnviando(false)
     if (error) {
-      setErro(error.code === '23505' ? 'O feedback deste período já foi enviado.' : mensagemErro(error))
+      setErro(error.code === '23505' ? 'Este questionário já foi respondido.' : mensagemErro(error))
       return
     }
     apagarRascunho(k)
@@ -119,7 +120,7 @@ export default function Questionario({ perfil, ficha, feedback, onVoltar }) {
         <Voltar soIcone onClick={etapa === 2 ? () => ir(1) : onVoltar} />
         <div className="grow">
           <h2 style={{ margin: 0 }}>{TITULO}</h2>
-          <div className="muted">Período: {fmtDia(sit.periodo.inicio)} a {fmtDia(sit.periodo.fim)}</div>
+          <div className="muted">{sit.manual ? `Enviado pelo seu treinador em ${new Date(sit.liberadoEm).toLocaleDateString('pt-BR')}` : `Período: ${fmtDia(sit.periodo.inicio)} a ${fmtDia(sit.periodo.fim)}`}</div>
         </div>
       </div>
       <ol className="quest-etapas" aria-label="Etapas">

@@ -93,6 +93,28 @@ export function situacao(ficha, feedback, hoje = diaLocal(new Date())) {
   return { estado: 'aberto', periodo, atrasado: hoje > periodo.fim }
 }
 
+// Situação considerando TODAS as respostas da ficha (há uma por rodada: fim do período e cada envio do treinador).
+// Prioridade: 1) envio do treinador pendente (ficha.questionario_liberado_em sem resposta), 2) correção liberada,
+// 3) rodada do fim do período (última semana; já conta como respondida se houver resposta manual nessa semana).
+// Mesma ordem da função enviar_feedback no banco. Devolve também `feedback` (a resposta da situação, se houver).
+const mesmoInstante = (a, b) => !!a && !!b && new Date(a).getTime() === new Date(b).getTime()
+export function situacaoFicha(ficha, feedbacks = [], hoje = diaLocal(new Date())) {
+  if (!ficha) return { estado: 'sem_ficha' }
+  const fbs = (feedbacks || []).filter(x => x.ficha_id === ficha.id).sort((a, b) => new Date(b.enviado_em) - new Date(a.enviado_em))
+  const periodo = periodoDaFicha(ficha)
+  const lib = ficha.questionario_liberado_em
+  if (lib && !fbs.some(x => mesmoInstante(x.liberacao_em, lib))) {
+    return { estado: 'aberto', manual: true, liberadoEm: lib, periodo: periodo || { inicio: diaLocal(ficha.criado_em), fim: hoje, abre: hoje }, feedback: null }
+  }
+  const corr = fbs.find(x => x.correcao_liberada)
+  if (corr) return { estado: 'correcao', periodo: periodo || { inicio: corr.periodo_inicio, fim: corr.periodo_fim, abre: corr.periodo_fim }, feedback: corr }
+  if (!periodo) return { estado: 'sem_fim', feedback: fbs[0] || null }
+  const doPeriodo = fbs.find(x => !x.liberacao_em) || fbs.find(x => diaLocal(x.enviado_em) >= periodo.abre)
+  if (doPeriodo) return { estado: 'enviado', periodo, feedback: doPeriodo }
+  if (hoje < periodo.abre) return { estado: 'aguardando', periodo, feedback: fbs[0] || null }
+  return { estado: 'aberto', periodo, atrasado: hoje > periodo.fim, feedback: null }
+}
+
 // ---------- Texto das respostas (WhatsApp e consulta do admin) ----------
 export function textoResposta(p, respostas) {
   if (p.tipo === 'escala') {

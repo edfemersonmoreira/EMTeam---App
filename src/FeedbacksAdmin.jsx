@@ -5,19 +5,20 @@ import Icone from './Icone'
 import Etiqueta from './Etiqueta'
 import { CabecalhoPagina } from './Cabecalho'
 import { useDialogo } from './Dialogo'
-import { perguntasDa, situacao, fmtDia, textoResposta } from './feedbackUtil'
+import { perguntasDa, situacaoFicha, fmtDia, textoResposta } from './feedbackUtil'
 import './questionario.css'
 
-// Questionários de atualização (admin): situação de cada aluna no período atual, histórico por período,
-// leitura de cada resposta e liberação de correção. Só leitura, exceto a liberação.
+// Questionários de atualização (admin): situação de cada aluna, histórico (uma resposta por rodada: fim do período
+// e cada envio do treinador), leitura de cada resposta, liberação de correção e envio do questionário a qualquer
+// momento (fichas.questionario_liberado_em), para uma aluna ou para todas as ativas.
 const quando = iso => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
 function rotuloSituacao(s, fb) {
   switch (s.estado) {
     case 'enviado': return { tipo: 'sucesso', texto: `Respondido em ${quando(fb.corrigido_em || fb.enviado_em)}` }
     case 'correcao': return { tipo: 'destaque', texto: 'Correção liberada' }
-    case 'aberto': return { tipo: 'destaque', texto: s.atrasado ? `Pendente (período terminou em ${fmtDia(s.periodo.fim)})` : `Pendente, aberto desde ${fmtDia(s.periodo.abre)}` }
-    case 'aguardando': return { tipo: 'neutra', texto: `Abre em ${fmtDia(s.periodo.abre)}` }
+    case 'aberto': return s.manual ? { tipo: 'destaque', texto: `Enviado por você em ${quando(s.liberadoEm)}: aguardando resposta` } : { tipo: 'destaque', texto: s.atrasado ? `Pendente (período terminou em ${fmtDia(s.periodo.fim)})` : `Pendente, aberto desde ${fmtDia(s.periodo.abre)}` }
+    case 'aguardando': return fb ? { tipo: 'sucesso', texto: `Respondido em ${quando(fb.corrigido_em || fb.enviado_em)} · próximo abre em ${fmtDia(s.periodo.abre)}` } : { tipo: 'neutra', texto: `Abre em ${fmtDia(s.periodo.abre)}` }
     case 'sem_fim': return { tipo: 'neutra', texto: 'Ficha sem data de fim' }
     default: return { tipo: 'neutra', texto: 'Sem ficha ativa' }
   }
@@ -30,13 +31,14 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
   const [filtro, setFiltro] = useState('todas')   // todas | pendentes | respondidas
   const [aluna, setAluna] = useState(alunaFixa)
   const [fbSel, setFbSel] = useState(null)
+  const [ok, setOk] = useState('')
   const { confirmar } = useDialogo()
 
   async function carregar() {
     const [a, f, fb] = await Promise.all([
       supabase.from('profiles').select('id, nome').eq('papel', 'aluna').eq('ativa', true).order('nome'),
-      supabase.from('fichas').select('id, aluna_id, nome, criado_em, validade_em').eq('ativa', true),
-      supabase.from('feedbacks').select('*').order('periodo_fim', { ascending: false }),
+      supabase.from('fichas').select('id, aluna_id, nome, criado_em, validade_em, questionario_liberado_em').eq('ativa', true),
+      supabase.from('feedbacks').select('*').order('enviado_em', { ascending: false }),
     ])
     const erro = a.error || f.error || fb.error
     if (erro) return setMsg(mensagemErro(erro))
@@ -51,16 +53,40 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
     setMsg(''); setFbSel({ ...fb, correcao_liberada: true }); carregar()
   }
 
-  if (msg) return <p className="erro">{msg}</p>
+  if (msg && !dados) return <p className="erro">{msg}</p>
   if (!dados) return <p className="muted">Carregando…</p>
 
   const fichaDe = id => dados.fichas.find(x => x.aluna_id === id) || null
   const linhas = dados.alunas.map(al => {
     const ficha = fichaDe(al.id)
-    const fb = ficha ? dados.feedbacks.find(x => x.ficha_id === ficha.id) || null : null
-    const s = situacao(ficha, fb)
+    const s = situacaoFicha(ficha, dados.feedbacks)
+    const fb = s.feedback || null
     return { al, ficha, fb, s, rot: rotuloSituacao(s, fb) }
   })
+
+  // Enviar o questionário agora (fora da última semana, ou de novo depois de respondido): abre na hora para a aluna
+  async function enviarAgora(l) {
+    if (!l.ficha) return setMsg(`${l.al.nome} não tem ficha ativa: ative uma ficha antes de enviar o questionário.`)
+    if (!(await confirmar({ titulo: `Enviar o questionário para ${l.al.nome}?`, texto: 'O questionário de atualização abre agora no app dela, com um aviso no topo da tela inicial. A resposta fica no histórico como uma rodada nova; as anteriores continuam guardadas.', acao: 'Enviar agora' }))) return
+    const { error } = await supabase.from('fichas').update({ questionario_liberado_em: new Date().toISOString() }).eq('id', l.ficha.id)
+    if (error) return setMsg(mensagemErro(error))
+    setMsg(''); setOk(`Questionário enviado para ${l.al.nome}.`); carregar()
+  }
+  async function cancelarEnvio(l) {
+    if (!(await confirmar({ titulo: 'Cancelar o envio?', texto: `O questionário enviado por você deixa de aparecer para ${l.al.nome}. Respostas já enviadas não mudam.`, acao: 'Cancelar envio' }))) return
+    const { error } = await supabase.from('fichas').update({ questionario_liberado_em: null }).eq('id', l.ficha.id)
+    if (error) return setMsg(mensagemErro(error))
+    setMsg(''); setOk('Envio cancelado.'); carregar()
+  }
+  async function enviarTodas() {
+    const alvo = linhas.filter(l => l.ficha && !(l.s.estado === 'aberto' && l.s.manual))
+    if (!alvo.length) return setMsg('Nenhuma aluna ativa com ficha ativa para enviar.')
+    const sem = linhas.filter(l => !l.ficha).length
+    if (!(await confirmar({ titulo: `Enviar o questionário para ${alvo.length} ${alvo.length === 1 ? 'aluna' : 'alunas'}?`, texto: `O questionário abre agora no app de todas as alunas ativas com ficha ativa${sem ? ` (${sem} sem ficha ativa ${sem === 1 ? 'fica' : 'ficam'} de fora)` : ''}. Quem já tem um envio seu aguardando resposta não recebe outro.`, acao: 'Enviar para todas' }))) return
+    const { error } = await supabase.from('fichas').update({ questionario_liberado_em: new Date().toISOString() }).in('id', alvo.map(l => l.ficha.id))
+    if (error) return setMsg(mensagemErro(error))
+    setMsg(''); setOk(`Questionário enviado para ${alvo.length} ${alvo.length === 1 ? 'aluna' : 'alunas'}.`); carregar()
+  }
 
   // ---------- Uma resposta ----------
   if (aluna && fbSel) {
@@ -94,13 +120,18 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
     return (
       <>
         <CabecalhoPagina trilha={[{ rotulo: 'Questionários', onClick: () => { if (!alunaFixa) setAluna(null) } }, { rotulo: aluna.nome }]} titulo={aluna.nome}
-          subtitulo={atual ? `Período atual: ${atual.rot.texto}` : null} />
-        {lista.length === 0 && <p className="muted">Nenhum questionário enviado ainda.</p>}
+          subtitulo={atual ? `Situação: ${atual.rot.texto}` : null}
+          acoes={atual && atual.ficha && (atual.s.estado === 'aberto' && atual.s.manual
+            ? <button className="btn sec sm" onClick={() => cancelarEnvio(atual)}>Cancelar envio</button>
+            : <button className="btn sm" onClick={() => enviarAgora(atual)}><Icone nome="questionario" tam={16} />Enviar questionário agora</button>)} />
+        {msg && <p className="erro">{msg}</p>}
+        {ok && <p className="ok">{ok}</p>}
+        {lista.length === 0 && <p className="muted">Nenhum questionário respondido ainda.</p>}
         <div className="fb-lista">
           {lista.map(fb => (
             <button key={fb.id} className="fb-linha" onClick={() => setFbSel(fb)}>
-              <span className="grow"><strong>{fmtDia(fb.periodo_inicio)} a {fmtDia(fb.periodo_fim)}</strong>
-                <span className="muted bl">Enviado em {quando(fb.enviado_em)}{fb.corrigido_em ? ` · corrigido em ${quando(fb.corrigido_em)}` : ''}</span></span>
+              <span className="grow"><strong>{fb.liberacao_em ? `Enviado por você em ${quando(fb.liberacao_em)}` : `Fim do período (${fmtDia(fb.periodo_inicio)} a ${fmtDia(fb.periodo_fim)})`}</strong>
+                <span className="muted bl">Respondido em {quando(fb.enviado_em)}{fb.corrigido_em ? ` · corrigido em ${quando(fb.corrigido_em)}` : ''}{fb.liberacao_em ? ` · ficha de ${fmtDia(fb.periodo_inicio)} a ${fmtDia(fb.periodo_fim)}` : ''}</span></span>
               {fb.correcao_liberada && <Etiqueta tipo="destaque">Correção liberada</Etiqueta>}
               <Icone nome="chevron" tam={16} />
             </button>
@@ -117,7 +148,10 @@ export default function FeedbacksAdmin({ alunaFixa = null }) {
   return (
     <>
       <CabecalhoPagina trilha={[{ rotulo: 'Questionários' }]} titulo="Questionários de atualização"
-        subtitulo="Abrem nos últimos 7 dias da ficha de cada aluna e ficam abertos até ela responder ou uma nova ficha ser ativada." />
+        subtitulo="Abrem sozinhos nos últimos 7 dias da ficha de cada aluna. Você também pode enviar a qualquer momento: para uma aluna (abra a aluna) ou para todas."
+        acoes={<button className="btn sm" onClick={enviarTodas}><Icone nome="questionario" tam={16} />Enviar para todas</button>} />
+      {msg && <p className="erro">{msg}</p>}
+      {ok && <p className="ok">{ok}</p>}
       <div className="chips fb-filtros" role="tablist" aria-label="Filtrar">
         {[['todas', `Todas (${linhas.length})`], ['pendentes', `Pendentes (${nPend})`], ['respondidas', `Respondidas (${nResp})`]].map(([v, r]) => (
           <button key={v} role="tab" aria-selected={filtro === v} className={filtro === v ? 'on' : ''} onClick={() => setFiltro(v)}>{r}</button>

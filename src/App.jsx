@@ -3,7 +3,7 @@ import { supabase, idVisualizacao, ativarVisualizacao } from './supabase'
 import AlunaPagina from './AlunaPagina'
 import Biblioteca from './Biblioteca'
 import Configuracoes from './Configuracoes'
-import { situacao as situacaoQuestionario } from './feedbackUtil'
+import { situacaoFicha } from './feedbackUtil'
 import { avisosPlanos } from './planoUtil'
 import Planos from './Planos'
 import Alunas from './Alunas'
@@ -183,8 +183,8 @@ export default function App() {
     let vivo = true
     ;(async () => {
       const [f, fb, p, pl] = await Promise.all([
-        supabase.from('fichas').select('id, aluna_id, criado_em, validade_em').eq('ativa', true),
-        supabase.from('feedbacks').select('ficha_id, correcao_liberada'),
+        supabase.from('fichas').select('id, aluna_id, criado_em, validade_em, questionario_liberado_em').eq('ativa', true),
+        supabase.from('feedbacks').select('ficha_id, correcao_liberada, liberacao_em, enviado_em'),
         supabase.from('profiles').select('id, ativa').eq('papel', 'aluna').eq('ativa', true),
         supabase.from('planos_alunas').select('id, aluna_id, inicio, fim, cancelado'),
       ])
@@ -192,7 +192,7 @@ export default function App() {
       if (!vivo || f.error || fb.error || p.error) return
       const ativas = new Set((p.data || []).map(x => x.id))
       const n = (f.data || []).filter(ficha => ativas.has(ficha.aluna_id)).filter(ficha => {
-        const e = situacaoQuestionario(ficha, (fb.data || []).find(x => x.ficha_id === ficha.id) || null).estado
+        const e = situacaoFicha(ficha, fb.data || []).estado
         return e === 'aberto' || e === 'correcao'
       }).length
       setPendQuest(n)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { mensagemErro } from './erros'
 import Icone from './Icone'
-import { situacao as situacaoQuestionario, fmtDia } from './feedbackUtil'
+import { situacaoFicha, fmtDia } from './feedbackUtil'
 import { avisosPlanos, nomePlano, resumoPagamento, fmtDataPlano, AVISO_DIAS } from './planoUtil'
 import './painel.css'
 import {
@@ -18,7 +18,7 @@ const LIMITE = 6
 
 // Antes de a coluna validade_em existir no banco, a consulta cai para o formato antigo (as fichas usam o prazo padrão de 5 semanas).
 export async function buscarFichasAtivas() {
-  const r = await supabase.from('fichas').select('id, aluna_id, nome, criado_em, validade_em').eq('ativa', true)
+  const r = await supabase.from('fichas').select('id, aluna_id, nome, criado_em, validade_em, questionario_liberado_em').eq('ativa', true)
   if (!r.error) return r
   return supabase.from('fichas').select('id, aluna_id, nome, criado_em').eq('ativa', true)
 }
@@ -85,7 +85,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
       supabase.from('alongamentos').select('id, ativo'),
     ])
     // Questionários: o que está aberto sem resposta (ou com correção liberada) e o que chegou nos últimos 7 dias
-    const fb = await supabase.from('feedbacks').select('id, aluna_id, ficha_id, enviado_em, corrigido_em, correcao_liberada')
+    const fb = await supabase.from('feedbacks').select('id, aluna_id, ficha_id, enviado_em, corrigido_em, correcao_liberada, liberacao_em')
     // Planos das alunas (somente admin): vencendo em até 7 dias ou vencidos sem renovação
     const pl = await supabase.from('planos_alunas').select('*')
     const falhas = []
@@ -101,8 +101,9 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
       const ativas = alunas.filter(x => x.ativa)
       ativas.forEach(al => {
         const ficha = fichasAtivas.find(x => x.aluna_id === al.id) || null
-        const resp = ficha ? (fb.data || []).find(x => x.ficha_id === ficha.id) || null : null
-        const st = situacaoQuestionario(ficha, resp)
+        // resposta mais recente da ficha (há uma por rodada) e situação considerando todas
+        const resp = ficha ? (fb.data || []).filter(x => x.ficha_id === ficha.id).sort((a, b) => new Date(b.corrigido_em || b.enviado_em) - new Date(a.corrigido_em || a.enviado_em))[0] || null : null
+        const st = situacaoFicha(ficha, fb.data || [])
         const recente = resp && new Date(resp.corrigido_em || resp.enviado_em) > new Date(Date.now() - 7 * 864e5)
         if (st.estado === 'aberto' || st.estado === 'correcao') quest.push({ aluna: al, tipo: 'pendente', st })
         else if (st.estado === 'enviado' && recente) quest.push({ aluna: al, tipo: 'respondido', quando: resp.corrigido_em || resp.enviado_em })
@@ -226,7 +227,7 @@ export default function Inicio({ perfil, irPara, abrirAluna }) {
               <Foto nome={q.aluna.nome} url={q.aluna.avatar_url} />
               <span className="notif-txt">
                 <span className="notif-t"><strong>{q.aluna.nome}</strong></span>
-                <span className="notif-d">{q.tipo === 'respondido' ? `Respondeu em ${new Date(q.quando).toLocaleDateString('pt-BR')}` : q.st.estado === 'correcao' ? 'Correção liberada' : q.st.atrasado ? `Período terminou em ${fmtDia(q.st.periodo.fim)}` : `Aberto até ${fmtDia(q.st.periodo.fim)}`}</span>
+                <span className="notif-d">{q.tipo === 'respondido' ? `Respondeu em ${new Date(q.quando).toLocaleDateString('pt-BR')}` : q.st.estado === 'correcao' ? 'Correção liberada' : q.st.manual ? `Enviado por você em ${new Date(q.st.liberadoEm).toLocaleDateString('pt-BR')}` : q.st.atrasado ? `Período terminou em ${fmtDia(q.st.periodo.fim)}` : `Aberto até ${fmtDia(q.st.periodo.fim)}`}</span>
               </span>
               <span className="notif-q"><em className={'pilula ' + (q.tipo === 'respondido' ? '' : 'vence')}>{q.tipo === 'respondido' ? 'Respondido' : 'Pendente'}</em></span>
             </button>

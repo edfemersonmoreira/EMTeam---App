@@ -15,7 +15,7 @@ import CargasRetroativas from './CargasRetroativas'
 import { guardarTreinosOffline } from './execDados'
 import { estaOffline } from './offline'
 import { sessoesConcluidasNaFila } from './filaOffline'
-import { situacao, fmtDia } from './feedbackUtil'
+import { situacaoFicha, fmtDia } from './feedbackUtil'
 import CategoriaTreino from './CategoriaTreino'
 import { estadoDoDia } from './semanaUtil'
 import { proximoTreino, quandoTexto, feitoAdiantado, quandoFoi } from './agendaUtil'
@@ -47,7 +47,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
   const [seqN, setSeqN] = useState(0)
   const [aero, setAero] = useState({ presc: [], ativa: false })
   const [feitosPorTreino, setFeitosPorTreino] = useState({})   // conclusões dos últimos dias, para o próximo treino
-  const [feedback, setFeedback] = useState(null)   // resposta do questionário de atualização da ficha ativa (se houver)
+  const [feedback, setFeedback] = useState([])   // respostas do questionário desta ficha (uma por rodada: fim do período e envios do treinador)
   const [alternativa, setAlternativa] = useState(null)   // ficha alternativa (treino opcional), se o treinador liberou uma
 
   async function carregar() {
@@ -60,9 +60,9 @@ export default function Aluna({ perfil, visualizacao = false }) {
     setAlternativa(alt.error ? null : alt.data)
     if (f.data) {
       // Questionário de atualização desta ficha. Sem a tabela (banco antigo), o questionário simplesmente não aparece.
-      const q = await supabase.from('feedbacks').select('*').eq('ficha_id', f.data.id).maybeSingle()
-      setFeedback(q.error ? null : q.data)
-    } else setFeedback(null)
+      const q = await supabase.from('feedbacks').select('*').eq('ficha_id', f.data.id).order('enviado_em', { ascending: false })
+      setFeedback(q.error ? [] : (q.data || []))
+    } else setFeedback([])
     if (f.data) {
       const t = await supabase.from('treinos')
         .select('*, treino_exercicios(id, ordem, series, repeticoes, exercicios(nome, grupo_muscular))')
@@ -154,7 +154,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
     return <main><AlongAluna perfil={perfil} onVoltar={() => { setTela('home'); carregar() }} /></main>
   }
   if (tela === 'questionario' && ficha) {
-    return <main><Questionario perfil={perfil} ficha={ficha} feedback={feedback} onVoltar={() => { setTela('home'); carregar() }} /></main>
+    return <main><Questionario perfil={perfil} ficha={ficha} sit={situacaoFicha(ficha, feedback)} onVoltar={() => { setTela('home'); carregar() }} /></main>
   }
   if (tela === 'alternativo' && alternativa) {
     return <main><TreinoAlternativo ficha={alternativa} onIniciar={t => setExec(t)} onVoltar={() => { setTela('home'); carregar() }} /></main>
@@ -196,7 +196,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
   // Lembrete do questionário de atualização no topo da tela (o primeiro lugar que a aluna vê): aparece enquanto ele
   // estiver aberto (última semana do período, ou atrasado) ou com correção liberada. "Lembrar amanhã" esconde só
   // hoje; enquanto isso, a linha de sempre continua na lista de seções.
-  const questSit = situacao(ficha, feedback)
+  const questSit = situacaoFicha(ficha, feedback)
   const questAberto = questSit.estado === 'aberto' || questSit.estado === 'correcao'
   const questTopo = questAberto && adiadoQuest !== chaveDia(hoje0)
   const questDias = questSit.periodo ? Math.round((new Date(questSit.periodo.fim + 'T00:00:00') - hoje0) / 864e5) : null
@@ -288,8 +288,9 @@ export default function Aluna({ perfil, visualizacao = false }) {
       {questTopo && (
         <section className="quest-aviso-topo" aria-label="Questionário de atualização">
           <div className="qa-cab"><span className="qa-ico" aria-hidden="true"><Icone nome="questionario" tam={20} /></span>
-            <strong>{questSit.estado === 'correcao' ? 'Correção do questionário liberada' : 'Questionário de atualização'}</strong></div>
+            <strong>{questSit.estado === 'correcao' ? 'Correção do questionário liberada' : questSit.manual ? 'Seu treinador enviou o questionário' : 'Questionário de atualização'}</strong></div>
           <p>{questSit.estado === 'correcao' ? 'Seu treinador liberou a correção das suas respostas. Ajuste o que precisar e envie de novo.'
+            : questSit.manual ? 'Responda o questionário de atualização para o seu treinador acompanhar como estão os treinos. Leva poucos minutos.'
             : questSit.atrasado ? 'Seu período de treino terminou. Responda o questionário para o seu próximo treino ser ajustado.'
             : `${questDias <= 0 ? 'Seu período termina hoje' : questDias === 1 ? 'Falta 1 dia para o fim do seu período' : `Faltam ${questDias} dias para o fim do seu período`}. Responda o questionário para o seu próximo treino ser ajustado. Leva poucos minutos.`}</p>
           <div className="qa-acoes">
@@ -355,7 +356,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
 
       <div className="secoes">
       {(() => {
-        const q = situacao(ficha, feedback)
+        const q = questSit
         if (q.estado !== 'aberto' && q.estado !== 'correcao') return null
         if (questTopo) return null   // já aparece no topo da tela
         return (
@@ -363,7 +364,7 @@ export default function Aluna({ perfil, visualizacao = false }) {
             <span className="ico"><Icone nome="questionario" tam={22} /></span>
             <span className="grow">
               <strong>Questionário de atualização</strong>
-              <span className="muted bl">{q.estado === 'correcao' ? 'Correção liberada pelo treinador' : q.atrasado ? 'Seu período terminou: responda para a atualização do treino' : `Disponível até o fim do período (${fmtDia(q.periodo.fim)})`}</span>
+              <span className="muted bl">{q.estado === 'correcao' ? 'Correção liberada pelo treinador' : q.manual ? 'Enviado pelo seu treinador' : q.atrasado ? 'Seu período terminou: responda para a atualização do treino' : `Disponível até o fim do período (${fmtDia(q.periodo.fim)})`}</span>
             </span>
             <Icone nome="chevron" tam={16} />
           </button>
